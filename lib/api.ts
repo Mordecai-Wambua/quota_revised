@@ -80,9 +80,23 @@ async function apiRequest<T>(endpoint: string, options: CustomRequestInit = {}):
         }
       }
     }
-    const errorData = await response.json().catch(() => ({ detail: "An error occurred" }));
-    console.log(errorData);
-    throw new Error(errorData.detail || errorData.message || "API Request Failed");
+    let errorMessage = "API Request Failed";
+    try {
+      const text = await response.text();
+      try {
+        const errorData = JSON.parse(text);
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        // If not JSON, use the text response (truncated if too long to avoid cluttering logs)
+        // This is common for 500/502 HTML responses
+        errorMessage = text.slice(0, 300) || errorMessage;
+      }
+    } catch {
+      // Failed to read text, keep default error
+    }
+
+    console.error(`API Error (${response.status}):`, errorMessage);
+    throw new Error(errorMessage);
   }
 
   if (response.status === 204) {
@@ -163,7 +177,7 @@ export async function register(payload: RegisterFormData): Promise<RegisterRespo
 export async function logout() {
   const refreshToken = typeof window !== 'undefined' ? localStorage.getItem("refreshToken") : null;
 
-  await apiRequest("/auth/logout", {
+  await apiRequest("/auth/logout/", {
     method: "POST",
     body: JSON.stringify({ refresh_token: refreshToken })
   }).catch(console.error);
@@ -187,7 +201,7 @@ export const getCurrentUser = async () => {
 };
 
 export async function updateProfile(data: Partial<User>): Promise<User> {
-  return apiRequest<User>("/auth/me", {
+  return apiRequest<User>("/auth/me/", {
     method: "PATCH",
     body: JSON.stringify(data),
   });
@@ -198,7 +212,7 @@ export async function profile(): Promise<User> {
 }
 
 export async function changePassword(current: string, newPass: string) {
-  return apiRequest("/auth/password", {
+  return apiRequest("/auth/password/", {
     method: "POST",
     body: JSON.stringify({ current_password: current, new_password: newPass })
   });
@@ -253,7 +267,7 @@ export async function createArticle(payload: ArticlePayload) {
 }
 
 export async function updateArticle(slug: string, payload: Partial<ArticlePayload>) {
-  const data = await apiRequest<any>(`/articles/${slug}`, {
+  const data = await apiRequest<any>(`/articles/${slug}/`, {
     method: "PATCH",
     body: JSON.stringify(payload)
   });
@@ -261,7 +275,7 @@ export async function updateArticle(slug: string, payload: Partial<ArticlePayloa
 }
 
 export async function deleteArticle(slug: string) {
-  return apiRequest(`/articles/${slug}`, { method: "DELETE" });
+  return apiRequest(`/articles/${slug}/`, { method: "DELETE" });
 }
 
 export async function getSavedArticles() {
@@ -279,7 +293,7 @@ export async function ownArticles() {
 export async function userArticles(authorId: number, page = 1) {
   // We need to fetch by author ID. 
   // Backend: /users/{id}/articles
-  const data = await apiRequest<any[]>(`/users/${authorId}/articles`);
+  const data = await apiRequest<any[]>(`/users/${authorId}/articles/`);
 
   return {
     count: data.length,
@@ -298,7 +312,7 @@ export async function getSessions() {
 }
 
 export async function terminateSession(sessionId: string) {
-  return apiRequest(`/security/sessions/${sessionId}`, { method: "DELETE" });
+  return apiRequest(`/security/sessions/${sessionId}/`, { method: "DELETE" });
 }
 
 export async function socialAccounts() {
@@ -306,7 +320,7 @@ export async function socialAccounts() {
 }
 
 export async function linkToGoogle(payload: GooglePayload) {
-  return apiRequest("/security/social/google", {
+  return apiRequest("/security/social/google/", {
     method: "POST",
     body: JSON.stringify(payload)
   });
@@ -319,7 +333,7 @@ export async function unlinkSocial(id: number) {
 
 
 export async function loginWithGoogle(payload: GooglePayload): Promise<LoginResponse> {
-  const data = await apiRequest<LoginResponse>("/auth/google", {
+  const data = await apiRequest<LoginResponse>("/auth/google/", {
     method: "POST",
     body: JSON.stringify(payload)
   });

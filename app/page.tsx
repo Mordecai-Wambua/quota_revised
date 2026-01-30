@@ -9,8 +9,15 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   // Fetch articles. We'll take the first 5 as "Featured" for now.
   // The API response is already mapped to our UI schema by getArticles
-  const data = await getArticles("All");
-  const articles: ArticleList[] = data.results || [];
+  let articles: ArticleList[] = [];
+
+  try {
+    const data = await getArticles("All");
+    articles = data.results || [];
+  } catch (error) {
+    console.error("Failed to fetch articles for home page:", error);
+    // Fallback to empty array is already handled by initialization
+  }
 
   const featuredArticles = articles.filter(a => a.featured).slice(0, 5);
   // Fallback if no featured articles found
