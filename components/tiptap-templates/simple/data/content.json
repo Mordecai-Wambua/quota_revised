@@ -1,0 +1,14 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "title"
+    },
+    {
+      "type": "description"
+    },
+    {
+      "type": "paragraph"
+    }
+  ]
+}
