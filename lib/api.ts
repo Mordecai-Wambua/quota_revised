@@ -10,8 +10,11 @@ import {
   SocialAccountsResponse, User, ArticleDetail, ArticleList, Session
 } from "@/components/constants";
 
+if (!process.env.NEXT_PUBLIC_API_URL) {
+  throw new Error("NEXT_PUBLIC_API_URL is not set! Make sure to set it at build time.");
+}
+export const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
 
 const getAuthHeaders = (): Record<string, string> => {
   if (typeof window === "undefined") return {};
