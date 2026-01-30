@@ -1,6 +1,8 @@
 import { getArticles } from "@/lib/api";
 import ArticlePage from "@/components/articles/ArticlePage";
 
+export const dynamic = "force-dynamic";
+
 interface Props {
   searchParams: Promise<{ category?: string }>;
 }

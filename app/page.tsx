@@ -3,6 +3,9 @@ import { getArticles } from "@/lib/api";
 import { format } from "date-fns";
 import type { ArticleList } from "@/components/constants";
 
+export const dynamic = "force-dynamic";
+
+
 export default async function HomePage() {
   // Fetch articles. We'll take the first 5 as "Featured" for now.
   // The API response is already mapped to our UI schema by getArticles
