@@ -12,6 +12,9 @@ import {
   type Editor,
   type NodeWithPos,
 } from "@tiptap/core"
+import toast from "react-hot-toast"
+import axios from "axios"
+
 
 export const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
 
@@ -368,23 +371,52 @@ export const handleImageUpload = async (
     throw new Error("No file provided")
   }
 
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Only image files are allowed")
+  }
+
   if (file.size > MAX_FILE_SIZE) {
     throw new Error(
       `File size exceeds maximum allowed (${MAX_FILE_SIZE / (1024 * 1024)}MB)`
     )
   }
 
-  // For demo/testing: Simulate upload progress. In production, replace the following code
-  // with your own upload implementation.
-  for (let progress = 0; progress <= 100; progress += 10) {
-    if (abortSignal?.aborted) {
+  try {
+    const formData = new FormData()
+    formData.append("file", file)
+
+    const response = await axios.post("/api/upload", formData, {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+      onUploadProgress: (progressEvent) => {
+        if (onProgress && progressEvent.total) {
+          const progress = Math.round(
+            (progressEvent.loaded * 100) / progressEvent.total
+          )
+          onProgress({ progress })
+        }
+      },
+      signal: abortSignal,
+    })
+
+    const url = response.data.url
+
+    if (!url) {
+      toast.error("Upload failed")
+      throw new Error("Upload failed")
+    }
+
+    return url
+  } catch (error) {
+    if (axios.isCancel(error)) {
+      toast.error("Upload cancelled")
       throw new Error("Upload cancelled")
     }
-    await new Promise((resolve) => setTimeout(resolve, 500))
-    onProgress?.({ progress })
+    console.error("Image upload error:", error)
+    toast.error("Upload failed")
+    throw error
   }
-
-  return "/images/tiptap-ui-placeholder-image.jpg"
 }
 
 type ProtocolOptions = {
