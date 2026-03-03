@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ownArticles, getSavedArticles } from "@/lib/api";
@@ -24,7 +23,7 @@ export default function ProfileClient() {
   const pathname = usePathname();
   const { user, setUser } = useUser();
 
-  const initialTab = searchParams.get("tab") || "stories";
+  const initialTab = searchParams.get("tab") || "articles";
   const [activeTab, setActiveTab] = useState(initialTab);
 
   const [posts, setPosts] = useState<ArticleList[]>([]);
@@ -38,9 +37,12 @@ export default function ProfileClient() {
 
   const [isEditOpen, setIsEditOpen] = useState(false);
 
+  // Extract a primitive value to use as the dependency
+  const userId = user?.id || user?.email;
+
   useEffect(() => {
     async function fetchData() {
-      if (!user) return;
+      if (!userId) return;
 
       try {
         const [articleData, savedData, sessionsData, socialData] = await Promise.all([
@@ -62,11 +64,11 @@ export default function ProfileClient() {
       }
     }
 
-    if (user) {
+    if (userId) {
       fetchData();
     }
-  }, [user]);
-
+    // Use the primitive userId here instead of the full user object
+  }, [userId]);
   useEffect(() => {
     const tab = searchParams.get("tab");
     if (tab && tab !== activeTab) {
@@ -158,13 +160,13 @@ export default function ProfileClient() {
       {/* Tabs Layout */}
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
         <TabsList className="grid w-full grid-cols-4 max-w-[500px]">
-          <TabsTrigger value="stories">Articles</TabsTrigger>
+          <TabsTrigger value="articles">Articles</TabsTrigger>
           <TabsTrigger value="about">About</TabsTrigger>
           <TabsTrigger value="saved">Saved</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="stories" className="space-y-6 mt-6">
+        <TabsContent value="articles" className="space-y-6 mt-6">
           <h2 className="sr-only">Your Articles</h2>
           {posts.length > 0 ? (
             /* Added a bit of margin-top for mobile separation and responsive horizontal padding */
@@ -183,7 +185,7 @@ export default function ProfileClient() {
             /* Balanced padding: py-12 (top/bottom) and px-6 (left/right) so text doesn't hit the edges */
             <div className="py-12 px-6 text-center bg-muted/30 rounded-lg border border-dashed border-border mt-6">
               <p className="text-muted-foreground mb-4 text-sm md:text-base">
-                You haven't published any stories yet.
+                You haven't published any articles yet.
               </p>
               <Button variant="outline" asChild className="w-full sm:w-auto">
                 <Link href="/write">Start Writing</Link>
@@ -196,16 +198,6 @@ export default function ProfileClient() {
           <AboutTab user={user} postCount={posts.length} />
         </TabsContent>
 
-        <TabsContent value="settings" className="mt-6">
-          <SettingsTab
-            sessions={sessions}
-            socialAccounts={socialAccountsData}
-            loading={loadingSettings}
-            onTerminateSession={handleTerminateSession}
-            onUnlinkSocial={handleUnlinkSocial}
-          />
-        </TabsContent>
-
         <TabsContent value="saved" className="mt-6 flex-1 space-y-6">
           <h2 className="sr-only">Saved Articles</h2>
           {savedPosts.length > 0 ? (
@@ -214,6 +206,10 @@ export default function ProfileClient() {
                 <PostCard
                   key={post.slug}
                   post={post}
+                  // Added this prop to handle the UI removal
+                  onUnsaved={(slug) => {
+                    setSavedPosts((prev) => prev.filter((p) => p.slug !== slug));
+                  }}
                 />
               ))}
             </div>
@@ -221,10 +217,20 @@ export default function ProfileClient() {
             <div className="py-12 text-center bg-muted/30 rounded-lg">
               <p className="text-muted-foreground mb-4">You haven't saved any articles yet.</p>
               <Button variant="outline" asChild>
-                <Link href="/">Browse Articles</Link>
+                <Link href="/articles">Browse Articles</Link>
               </Button>
             </div>
           )}
+        </TabsContent>
+
+        <TabsContent value="settings" className="mt-6">
+          <SettingsTab
+            sessions={sessions}
+            socialAccounts={socialAccountsData}
+            loading={loadingSettings}
+            onTerminateSession={handleTerminateSession}
+            onUnlinkSocial={handleUnlinkSocial}
+          />
         </TabsContent>
       </Tabs>
 

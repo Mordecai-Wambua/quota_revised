@@ -7,7 +7,6 @@ import { Editor } from "@tiptap/core"
 // --- Me ---
 import { useRouter } from "next/navigation"
 import { useSaveEditor } from "@/hooks/useSaveEditor"
-import type { SaveOptions } from "@/hooks/useSaveEditor"
 import { Title } from "@/components/tiptap-node/title-node/title-node-extension"
 import { Description } from "@/components/tiptap-node/description-node/description-node-extension"
 import Placeholder from "@tiptap/extension-placeholder"
@@ -91,96 +90,105 @@ const defaultContent = {
 }
 
 const MainToolbarContent = ({
-    onHighlighterClick,
-    onLinkClick,
-    isMobile,
-    editor,
-    previewMode,
-    setPreviewMode,
-    onSaveClick,
-}: {
-    onHighlighterClick: () => void
-    onLinkClick: () => void
-    isMobile: boolean
-    editor: Editor | null
-    previewMode: boolean
-    setPreviewMode: React.Dispatch<React.SetStateAction<boolean>>
-    onSaveClick: () => void
+                              onHighlighterClick,
+                              onLinkClick,
+                              isMobile,
+                              editor,
+                              previewMode,
+                              setPreviewMode,
+                              onSaveClick,
+                            }: {
+  onHighlighterClick: () => void
+  onLinkClick: () => void
+  isMobile: boolean
+  editor: Editor | null
+  previewMode: boolean
+  setPreviewMode: React.Dispatch<React.SetStateAction<boolean>>
+  onSaveClick: () => void
 }) => {
-    return (
+  const router = useRouter()
+
+  return (
+    <>
+      {/* Back Button - Always Visible */}
+      <ToolbarGroup>
+        <Button
+          onClick={() => router.push("/profile")}
+          title="Back to Profile"
+        >
+          <ArrowLeftIcon className="size-4 mr-2" />
+          {!isMobile && "Back"}
+        </Button>
+      </ToolbarGroup>
+
+      <ToolbarSeparator />
+
+      {/* Editing Tools - Hidden in Preview Mode */}
+      {!previewMode && (
         <>
-            <Spacer />
+          <ToolbarGroup>
+            <UndoRedoButton action="undo" />
+            <UndoRedoButton action="redo" />
+          </ToolbarGroup>
 
-            <ToolbarGroup>
-                <UndoRedoButton action="undo" />
-                <UndoRedoButton action="redo" />
-            </ToolbarGroup>
+          <ToolbarSeparator />
 
-            <ToolbarSeparator />
+          <ToolbarGroup>
+            <HeadingDropdownMenu levels={[1, 2, 3, 4]} portal={isMobile} />
+            <ListDropdownMenu types={["bulletList", "orderedList", "taskList"]} portal={isMobile} />
+            <BlockquoteButton />
+            <CodeBlockButton />
+          </ToolbarGroup>
 
-            <ToolbarGroup>
-                <HeadingDropdownMenu levels={[1, 2, 3, 4]} portal={isMobile} />
-                <ListDropdownMenu
-                    types={["bulletList", "orderedList", "taskList"]}
-                    portal={isMobile}
-                />
-                <BlockquoteButton />
-                <CodeBlockButton />
-            </ToolbarGroup>
+          <ToolbarSeparator />
 
-            <ToolbarSeparator />
+          <ToolbarGroup>
+            <MarkButton type="bold" />
+            <MarkButton type="italic" />
+            <MarkButton type="strike" />
+            <MarkButton type="code" />
+            <MarkButton type="underline" />
+            {!isMobile ? <ColorHighlightPopover /> : <ColorHighlightPopoverButton onClick={onHighlighterClick} />}
+            {!isMobile ? <LinkPopover /> : <LinkButton onClick={onLinkClick} />}
+          </ToolbarGroup>
 
-            <ToolbarGroup>
-                <MarkButton type="bold" />
-                <MarkButton type="italic" />
-                <MarkButton type="strike" />
-                <MarkButton type="code" />
-                <MarkButton type="underline" />
-                {!isMobile ? (
-                    <ColorHighlightPopover />
-                ) : (
-                    <ColorHighlightPopoverButton onClick={onHighlighterClick} />
-                )}
-                {!isMobile ? <LinkPopover /> : <LinkButton onClick={onLinkClick} />}
-            </ToolbarGroup>
+          <ToolbarSeparator />
 
-            <ToolbarSeparator />
+          <ToolbarGroup>
+            <TextAlignButton align="left" />
+            <TextAlignButton align="center" />
+            <TextAlignButton align="right" />
+            <TextAlignButton align="justify" />
+          </ToolbarGroup>
 
-            <ToolbarGroup>
-                <MarkButton type="superscript" />
-                <MarkButton type="subscript" />
-            </ToolbarGroup>
+          <ToolbarSeparator />
 
-            <ToolbarSeparator />
+          <ToolbarGroup>
+            <ImageUploadButton text="Add" />
+          </ToolbarGroup>
 
-            <ToolbarGroup>
-                <TextAlignButton align="left" />
-                <TextAlignButton align="center" />
-                <TextAlignButton align="right" />
-                <TextAlignButton align="justify" />
-            </ToolbarGroup>
-
-            <ToolbarSeparator />
-
-            <ToolbarGroup>
-                <ImageUploadButton text="Add" />
-            </ToolbarGroup>
-
-            <ToolbarSeparator />
-
-            <ToolbarGroup>
-                <Button onClick={() => setPreviewMode((prev) => !prev)}>
-                    {previewMode ? "Exit Preview" : "Preview"}
-                </Button>
-
-                <Button onClick={onSaveClick}>
-                    Save
-                </Button>
-            </ToolbarGroup>
-
-            <Spacer />
+          <ToolbarSeparator />
         </>
-    )
+      )}
+
+      <Spacer />
+
+      {/* Action Group - Always Visible */}
+      <ToolbarGroup>
+        <Button
+          onClick={() => setPreviewMode((prev) => !prev)}
+        >
+          {previewMode ? "Exit Preview" : "Preview"}
+        </Button>
+
+        <Button onClick={onSaveClick}>
+          Save
+        </Button>
+      </ToolbarGroup>
+
+      <Spacer />
+    </>
+  )
 }
 
 const MobileToolbarContent = ({
@@ -343,11 +351,11 @@ export function ArticleEditor({ initialContent, slug, initialCategory, initialFe
                     )}
                 </Toolbar>
 
-                <EditorContent
-                    editor={editor}
-                    role="presentation"
-                    className={`simple-editor-content ${previewMode ? "min-h-screen min-w-3/4 border rounded bg-muted/10 " : ""} ${isMobile ? "pb-20" : ""}`}
-                />
+              <EditorContent
+                editor={editor}
+                role="presentation"
+                className={`simple-editor-content ${previewMode ? "is-preview" : ""} ${isMobile ? "pb-20" : ""}`}
+              />
             </EditorContext.Provider>
 
             <PublishDialog

@@ -142,12 +142,11 @@ export function Navbar() {
                                 >
                                     Get Started
                                 </Link>
-
-                                <div className="pl-2 border-l border-border/50 ml-1">
-                                    <ThemeToggle />
-                                </div>
                             </>
                         )}
+                      <div className="pl-2 border-l border-border/50 ml-1">
+                        <ThemeToggle />
+                      </div>
                     </div>
 
                     {/* Mobile Hamburger Menu */}

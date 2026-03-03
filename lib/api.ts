@@ -3,18 +3,15 @@ import {
   LoginResponse,
   RegisterFormData,
   RegisterResponse,
-  VerifyPayload,
   ArticlePayload,
   GooglePayload,
-  GoogleLoginResponse,
-  SocialAccountsResponse, User, ArticleDetail, ArticleList, Session
+  User, ArticleDetail, ArticleList, Session
 } from "@/components/constants";
 
 if (!process.env.NEXT_PUBLIC_API_URL) {
   throw new Error("NEXT_PUBLIC_API_URL is not set! Make sure to set it at build time.");
 }
 export const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
 
 const getAuthHeaders = (): Record<string, string> => {
   if (typeof window === "undefined") return {};
@@ -42,10 +39,7 @@ async function refreshAccessToken(): Promise<string | null> {
 
     const data = await response.json();
     localStorage.setItem("accessToken", data.access_token);
-    // Some backends rotate refresh tokens too, but let's assume valid unless new one sent
-    if (data.refresh_token) {
-      localStorage.setItem("refreshToken", data.refresh_token);
-    }
+    localStorage.setItem("refreshToken", data.refresh_token);
     return data.access_token;
   } catch (error) {
     // Clear tokens on failure
@@ -59,6 +53,20 @@ async function refreshAccessToken(): Promise<string | null> {
 interface CustomRequestInit extends RequestInit {
   disableAutoRefresh?: boolean;
 }
+
+// --- QUEUE LOGIC FOR TOKEN REFRESH ---
+let isRefreshing = false;
+let refreshSubscribers: ((token: string) => void)[] = [];
+
+const subscribeTokenRefresh = (cb: (token: string) => void) => {
+  refreshSubscribers.push(cb);
+};
+
+const onRefreshed = (token: string) => {
+  refreshSubscribers.forEach((cb) => cb(token));
+  refreshSubscribers = [];
+};
+// -------------------------------------
 
 // Helper for API requests
 async function apiRequest<T>(endpoint: string, options: CustomRequestInit = {}): Promise<T> {
@@ -76,22 +84,49 @@ async function apiRequest<T>(endpoint: string, options: CustomRequestInit = {}):
   if (!response.ok) {
     if (response.status === 401 && !options.disableAutoRefresh) {
       if (typeof window !== "undefined") {
+
+        // 1. If already refreshing, queue the request
+        if (isRefreshing) {
+          return new Promise((resolve) => {
+            subscribeTokenRefresh((token: string) => {
+              // Retry the request with the newly fetched token
+              resolve(
+                apiRequest<T>(endpoint, {
+                  ...options,
+                  headers: {
+                    ...options.headers,
+                    Authorization: `Bearer ${token}`,
+                  },
+                })
+              );
+            });
+          });
+        }
+
+        // 2. Lock the queue and start refreshing
+        isRefreshing = true;
         const newToken = await refreshAccessToken();
+        isRefreshing = false;
+
+        // 3. Resolve or reject the queue
         if (newToken) {
-          // Retry request with new token
-          return apiRequest<T>(endpoint, options);
+          onRefreshed(newToken);
+          return apiRequest<T>(endpoint, options); // Retry this initial request
+        } else {
+          refreshSubscribers = []; // Clear queue on failure so they don't hang
         }
       }
     }
+
     let errorMessage = "API Request Failed";
     try {
       const text = await response.text();
+      console.log(text);
       try {
         const errorData = JSON.parse(text);
         errorMessage = errorData.detail || errorData.message || errorMessage;
       } catch {
         // If not JSON, use the text response (truncated if too long to avoid cluttering logs)
-        // This is common for 500/502 HTML responses
         errorMessage = text.slice(0, 300) || errorMessage;
       }
     } catch {
@@ -131,6 +166,7 @@ export function mapToUIArticle(apiArticle: any): ArticleList {
     featured: apiArticle.featured || false,
     createdAt: apiArticle.created_at || new Date().toISOString(), // Match snake_case from backend
     readTime: apiArticle.read_time || "5 min",
+    isSaved: apiArticle.is_saved || false,
     author: {
       name: `${apiArticle.author?.first_name} ${apiArticle.author?.last_name}` || "Unknown",
       image: apiArticle.author?.image || null
@@ -235,23 +271,40 @@ export async function deleteAccount(password?: string) {
 
 export async function getArticles(categoryOrUrl?: string, isNextPageUrl = false) {
   let endpoint = "/articles/";
-  const params = new URLSearchParams();
-  if (categoryOrUrl && categoryOrUrl !== "All") {
-    params.append("category", categoryOrUrl);
+
+  if (isNextPageUrl && categoryOrUrl) {
+    // If it's a pagination URL, we just use the path and query string
+    // to prevent appending the base API_URL twice in apiRequest
+    try {
+      const url = new URL(categoryOrUrl);
+      // Extracts something like: "/articles/?skip=10&limit=10"
+      endpoint = url.pathname.replace('/api', '') + url.search;
+    } catch {
+      // Fallback if it's already a relative path
+      endpoint = categoryOrUrl;
+    }
+  } else {
+    // Standard category fetch
+    const params = new URLSearchParams();
+    if (categoryOrUrl && categoryOrUrl !== "All") {
+      params.append("category", categoryOrUrl);
+    }
+
+    const queryString = params.toString();
+    if (queryString) endpoint += `?${queryString}`;
   }
 
-  const queryString = params.toString();
-  if (queryString) endpoint += `?${queryString}`;
-
   const data = await apiRequest<any>(endpoint);
+  console.log(data)
 
+  // Safely handle both paginated dicts and flat arrays
   const results = Array.isArray(data) ? data : (data.items || data.results || []);
 
   return {
-    count: results.length,
-    next: null,
-    previous: null,
-    results: results.map(mapToUIArticle)
+    count: data.count || results.length,
+    next: data.next || null,
+    previous: data.previous || null,
+    results: results.map(mapToUIArticle) // The mapping function injects isSaved
   };
 }
 
@@ -281,6 +334,13 @@ export async function deleteArticle(slug: string) {
   return apiRequest(`/articles/${slug}/`, { method: "DELETE" });
 }
 
+export async function saveArticle(slug: string) {
+  return apiRequest(`/articles/${slug}/save`, { method: "POST" });
+}
+
+export async function unsaveArticle(slug: string) {
+  return apiRequest(`/articles/${slug}/save`, { method: "DELETE" });
+}
 export async function getSavedArticles() {
   const data = await apiRequest<any[]>("/me/saved/");
   return data.map(mapToUIArticle);
@@ -333,8 +393,6 @@ export async function unlinkSocial(id: number) {
   return apiRequest(`/security/social/${id}/`, { method: "DELETE" });
 }
 
-
-
 export async function loginWithGoogle(payload: GooglePayload): Promise<LoginResponse> {
   const data = await apiRequest<LoginResponse>("/auth/google/", {
     method: "POST",
@@ -348,6 +406,3 @@ export async function loginWithGoogle(payload: GooglePayload): Promise<LoginResp
   }
   return data;
 }
-export async function verifyEmail(payload: VerifyPayload) { return { message: "Verified" }; }
-export async function resendVerificationEmail(email: string) { return { message: "Sent" }; }
-export async function dashboard(page = 1, category = "") { return { results: [] }; }

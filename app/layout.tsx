@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import React from "react";
 import { Inter, Merriweather } from "next/font/google";
 import { ThemeProvider } from "@/components/ui/theme-provider";
 import { Navbar } from "@/components/layout/navbar";
@@ -13,7 +15,7 @@ const merriweather = Merriweather({
     variable: "--font-serif",
 });
 
-export const metadata = {
+export const metadata: Metadata = {
     title: "Quota",
     description: "Share your perspective.",
 };

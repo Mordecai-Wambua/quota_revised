@@ -132,6 +132,7 @@ export interface ArticleList {
     name: string;
     image: string | null;
   };
+  isSaved?: boolean;
 }
 
 export interface ArticlePayload {

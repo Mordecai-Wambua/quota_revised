@@ -10,9 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 
-
 import GoogleLoginButton from "@/components/auth/GoogleLoginButton";
-
 
 interface LoginFormData {
   email: string;
@@ -30,9 +28,13 @@ interface FormField {
 export const Login = () => {
   const router = useRouter();
   const searchParams = useSearchParams();
+
+  // URL Parameters
   const registered = searchParams.get("registered") === "1";
   const googleError = searchParams.get("error") === "google";
   const errorMsg = searchParams.get("msg");
+  const redirectUrl = searchParams.get("redirect"); // Grab the redirect param
+
   const [error, setError] = useState<string | null>(
     googleError ? decodeURIComponent(errorMsg ?? "Google login failed. Please try again.") : null
   );
@@ -44,15 +46,12 @@ export const Login = () => {
 
   const [loading, setLoading] = useState(false);
 
-
   useEffect(() => {
     if (error) {
       const timer = setTimeout(() => setError(null), 5000);
       return () => clearTimeout(timer);
     }
   }, [error]);
-
-
 
   const { setUser } = useUser();
 
@@ -65,13 +64,15 @@ export const Login = () => {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    setUser(null);
 
     try {
       const data = await login(formData);
-      // Fetch user data to update context since login response doesn't include it
-      setUser(data.user)
-      router.replace("/profile");
+      setUser(data.user);
+
+      // Safely redirect to the requested page, or default to profile
+      const destination = redirectUrl && redirectUrl.startsWith("/") ? redirectUrl : "/profile";
+      router.replace(destination);
+
     } catch (err: unknown) {
       if (err instanceof Error) {
         setError(err.message);

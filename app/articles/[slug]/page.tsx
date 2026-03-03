@@ -26,7 +26,8 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
   }
 
   return (
-    <article className="mx-auto max-w-screen-md w-full px-4 py-8 md:py-12 sm:px-8 flex flex-col flex-1">
+    <article className="mx-auto max-w-4xl px-4 py-12 flex flex-col flex-1">
+    {/*<article className="mx-auto max-w-screen-md w-full px-4 py-8 md:py-12 sm:px-8 flex flex-col flex-1">*/}
       {/* Content */}
       <div
         className={cn(

@@ -51,19 +51,19 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
 
         if (ok && data) {
           setUser(data);
-          localStorage.setItem("user", JSON.stringify(data)); // Sync fresh data
+          localStorage.setItem("user", JSON.stringify(data));
         } else {
-          // Only clear if verification failed strongly? 
-          // If network error, maybe keep cached user? 
-          // For now, if 401, we clear.
-          if (!ok && !data) {
-            // setUser(null); // Keep cached user on error? No, safer to clear if auth fails.
-            // Actually, getCurrentUser returns { ok: false } on error.
-            // If token is invalid, we should clear.
-          }
+          // A strict failure (e.g., both access AND refresh tokens are expired)
+          // We MUST clear the state so the protected route logic kicks them to /login
+          setUser(null);
+          localStorage.removeItem("user");
+          localStorage.removeItem("accessToken");
+          localStorage.removeItem("refreshToken");
         }
       } catch (error) {
         console.error("Auth check failed", error);
+        // It's up to you if you want to log them out on a pure network error (e.g., server offline).
+        // Usually, we only clear on explicit 401s, which your apiRequest -> getCurrentUser logic handles.
       } finally {
         setIsLoading(false);
       }
@@ -91,7 +91,8 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
     );
 
     if (isProtected && !user) {
-      router.replace('/login');
+      // Append the current path so your login page can redirect them back here
+      router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
     }
   }, [pathname, user, isLoading, router]);
 

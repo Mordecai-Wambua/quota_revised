@@ -41,18 +41,45 @@
 }
 
 .simple-editor-content {
-    max-width: 648px;
-    width: 100%;
-    margin: 0 auto;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
+  max-width: 896px;
+  width: 100%;
+  margin: 0 auto;
+  min-height: 100%; // Changed from height: 100% to allow growth
+  display: flex;
+  flex-direction: column;
+
+  .tiptap.ProseMirror.simple-editor {
     flex: 1;
+    padding: 3rem 3rem 30vh; // Large padding for editing comfort
+    transition: padding 0.2s ease;
+    outline: none !important;
+  }
+
+  // Preview Mode overrides
+  &.is-preview {
+    .tiptap.ProseMirror.simple-editor {
+      padding: 4rem 3rem;
+      cursor: default;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background-color: hsl(var(--muted) / 0.1);
+
+      margin-top: 1rem;
+      margin-bottom: 5rem;
+
+      /* Smooth transition when entering/exiting preview */
+      transition: all 0.2s ease-in-out;
+    }
+  }
 }
 
-.simple-editor-content .tiptap.ProseMirror.simple-editor {
-    flex: 1;
-    padding: 3rem 3rem 30vh;
+// Ensure the wrapper allows the content to dictate height if needed
+.simple-editor-wrapper {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+  overflow-y: auto;
 }
 
 @media screen and (max-width: 480px) {
