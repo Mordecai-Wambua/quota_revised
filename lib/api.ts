@@ -295,7 +295,6 @@ export async function getArticles(categoryOrUrl?: string, isNextPageUrl = false)
   }
 
   const data = await apiRequest<any>(endpoint);
-  console.log(data)
 
   // Safely handle both paginated dicts and flat arrays
   const results = Array.isArray(data) ? data : (data.items || data.results || []);
