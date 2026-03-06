@@ -3,39 +3,53 @@
 import { useCallback, useRef, useState } from "react";
 import { getArticles } from "@/lib/api";
 import type { ArticleList } from "@/components/constants";
-import { applyDelay, mergeUniqueArticles } from "@/utils/articleHelpers";
+import { applyDelay } from "@/utils/articleHelpers";
 
 export function useArticleLoader(initialCategory: string) {
   const [articles, setArticles] = useState<ArticleList[]>([]);
   const [nextPage, setNextPage] = useState<string | null>(null);
+  const [previousPage, setPreviousPage] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isFetchingMore, setIsFetchingMore] = useState(false);
 
   const delayRef = useRef<NodeJS.Timeout | null>(null);
 
   const loadArticles = useCallback(
-    async (urlOrCategory?: string, isInitial = false) => {
-      // If it's a pagination URL, we are fetching more. Otherwise, it's a refresh.
-      const isNextPage = !!urlOrCategory?.includes("skip=");
+    async (urlOrCategory?: string, isPagination = false) => {
+      // If it's a pagination URL, we are fetching another page.
+      // Now it can be either next or previous.
+      const isActualPagination = isPagination || (!!urlOrCategory && (urlOrCategory.includes("skip=") || urlOrCategory.includes("limit=")));
 
-      if (isInitial || !isNextPage) setIsRefreshing(true);
+      if (!isActualPagination) setIsRefreshing(true);
       else setIsFetchingMore(true);
 
       try {
-        const data = await getArticles(urlOrCategory ?? initialCategory, isNextPage);
+        console.log(`[useArticleLoader] Fetching: ${urlOrCategory ?? initialCategory}, isPagination: ${isActualPagination}`);
+        const data = await getArticles(urlOrCategory ?? initialCategory, isActualPagination);
+        console.log(`[useArticleLoader] Response:`, data);
 
-        applyDelay(() => {
-          if (isInitial || !isNextPage) {
-            setArticles(data.results);
-          } else {
-            setArticles((prev) => mergeUniqueArticles(prev, data.results));
-          }
+        if (!isActualPagination) {
+          setArticles(data.results);
           setNextPage(data.next);
+          setPreviousPage(data.previous);
           setIsRefreshing(false);
           setIsFetchingMore(false);
-        }, 300, delayRef);
+        } else {
+          // Add a slight delay for pagination to show the skeletons smoothly
+          applyDelay(() => {
+            // For buttons, we replace instead of merging (infinite scroll used merging)
+            setArticles(data.results);
+            setNextPage(data.next);
+            setPreviousPage(data.previous);
+            setIsRefreshing(false);
+            setIsFetchingMore(false);
+            // Scroll to top when page changes
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }, 600, delayRef);
+        }
 
       } catch (error) {
+        console.error(`[useArticleLoader] Error Error:`, error);
         setIsRefreshing(false);
         setIsFetchingMore(false);
       }
@@ -43,76 +57,5 @@ export function useArticleLoader(initialCategory: string) {
     [initialCategory]
   );
 
-  return { articles, nextPage, isRefreshing, isFetchingMore, loadArticles, clearDelays: () => delayRef.current && clearTimeout(delayRef.current) };
+  return { articles, nextPage, previousPage, isRefreshing, isFetchingMore, loadArticles, clearDelays: () => delayRef.current && clearTimeout(delayRef.current) };
 }
-// "use client";
-//
-// import { useCallback, useRef, useState } from "react";
-// import { getArticles } from "@/lib/api";
-// import type { ArticleList } from "@/components/constants";
-// import { applyDelay, mergeUniqueArticles } from "@/utils/articleHelpers";
-//
-// export function useArticleLoader(initialCategory: string) {
-//   const [articles, setArticles] = useState<ArticleList[]>([]);
-//   const [nextPage, setNextPage] = useState<string | null>(null);
-//   const [isRefreshing, setIsRefreshing] = useState(false);
-//   const [isFetchingMore, setIsFetchingMore] = useState(false);
-//
-//   const refreshDelayRef = useRef<NodeJS.Timeout | null>(null);
-//   const fetchMoreDelayRef = useRef<NodeJS.Timeout | null>(null);
-//
-//   const loadArticles = useCallback(
-//     async (categoryOrUrlOverride?: string, isInitial = false) => {
-//       // If it's a URL with skip parameters, it's definitely an infinite scroll fetch
-//       const isActuallyFetchingMore = categoryOrUrlOverride?.includes('skip=');
-//
-//       if (isInitial || !isActuallyFetchingMore) {
-//         setIsRefreshing(true);
-//       } else {
-//         setIsFetchingMore(true);
-//       }
-//
-//       try {
-//         const data = await getArticles(
-//           categoryOrUrlOverride ?? (initialCategory === "All" ? "All" : initialCategory),
-//           isActuallyFetchingMore
-//         );
-//
-//         applyDelay(() => {
-//           if (isInitial || !isActuallyFetchingMore) {
-//             // "Silent Refresh": Overwrite current articles with the authenticated version
-//             setArticles(data.results);
-//           } else {
-//             // Infinite Scroll: Append new page
-//             setArticles((prev) => mergeUniqueArticles(prev, data.results));
-//           }
-//           setNextPage(data.next);
-//           setIsRefreshing(false);
-//           setIsFetchingMore(false);
-//         }, 400, isInitial ? refreshDelayRef : fetchMoreDelayRef);
-//
-//       } catch (error) {
-//         console.error("Error loading articles:", error);
-//         setIsRefreshing(false);
-//         setIsFetchingMore(false);
-//       }
-//     },
-//     [initialCategory]
-//   );
-//
-//   const clearDelays = () => {
-//     if (refreshDelayRef.current) clearTimeout(refreshDelayRef.current);
-//     if (fetchMoreDelayRef.current) clearTimeout(fetchMoreDelayRef.current);
-//   };
-//
-//   return {
-//     articles,
-//     setArticles,
-//     nextPage,
-//     isRefreshing,
-//     isFetchingMore,
-//     loadArticles,
-//     clearDelays,
-//     setNextPage,
-//   };
-// }

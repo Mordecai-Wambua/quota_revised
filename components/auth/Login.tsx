@@ -2,8 +2,7 @@
 
 import { useState, ChangeEvent, FormEvent, useEffect } from "react";
 import { login } from "@/lib/api";
-import { useUser } from "@/context/UserContext";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,7 +25,6 @@ interface FormField {
 }
 
 export const Login = () => {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   // URL Parameters
@@ -52,9 +50,6 @@ export const Login = () => {
       return () => clearTimeout(timer);
     }
   }, [error]);
-
-  const { setUser } = useUser();
-
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { id, value } = e.target;
     setFormData((prev) => ({ ...prev, [id]: value }));
@@ -66,24 +61,22 @@ export const Login = () => {
     setError(null);
 
     try {
-      const data = await login(formData);
-      setUser(data.user);
+      // 1. Send credentials. Backend validates and sets HttpOnly cookies.
+      await login(formData);
 
-      // Safely redirect to the requested page, or default to profile
+      // 2. Determine where to send them
       const destination = redirectUrl && redirectUrl.startsWith("/") ? redirectUrl : "/profile";
-      router.replace(destination);
 
-    } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError("An unexpected error occurred.");
-      }
-    } finally {
+      // 3. HARD REDIRECT
+      // This wipes the client state and forces Next.js to run layout.tsx
+      // on the server, which reads the new cookies and fetches the profile!
+      window.location.href = destination;
+
+    } catch (err: any) {
+      setError(err.message || "An unexpected error occurred.");
       setLoading(false);
     }
   };
-
   const formFields: FormField[] = [
     {
       id: "email",

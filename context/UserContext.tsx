@@ -1,108 +1,34 @@
+// context/UserContext.tsx
 "use client";
 
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
-import { getCurrentUser } from '@/lib/api';
+import { createContext, useContext, useState, ReactNode } from "react";
 import { User } from "@/components/constants";
-import { usePathname, useRouter } from "next/navigation";
-
-// Define routes that require authentication
-const PROTECTED_ROUTES = ["/profile", "/write"];
 
 interface UserContextType {
   user: User | null;
   setUser: (user: User | null) => void;
-  isLoading: boolean;
   logout: () => void;
 }
 
 const UserContext = createContext<UserContextType | undefined>(undefined);
 
-export const UserProvider = ({ children }: { children: ReactNode }) => {
-  const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const pathname = usePathname();
-  const router = useRouter();
+interface UserProviderProps {
+  children: ReactNode;
+  initialUser: User | null; // Accept the server-fetched user
+}
 
-  // Check auth status on mount
-  useEffect(() => {
-    const initAuth = async () => {
-      if (typeof window === "undefined") return;
-
-      const token = localStorage.getItem("accessToken");
-      const savedUser = localStorage.getItem("user");
-
-      // Optimistically set user if available
-      if (savedUser) {
-        try {
-          setUser(JSON.parse(savedUser));
-        } catch (e) {
-          console.error("Failed to parse saved user", e);
-        }
-      }
-
-      if (!token) {
-        setUser(null);
-        setIsLoading(false);
-        return;
-      }
-
-      try {
-        const { ok, data } = await getCurrentUser();
-
-        if (ok && data) {
-          setUser(data);
-          localStorage.setItem("user", JSON.stringify(data));
-        } else {
-          // A strict failure (e.g., both access AND refresh tokens are expired)
-          // We MUST clear the state so the protected route logic kicks them to /login
-          setUser(null);
-          localStorage.removeItem("user");
-          localStorage.removeItem("accessToken");
-          localStorage.removeItem("refreshToken");
-        }
-      } catch (error) {
-        console.error("Auth check failed", error);
-        // It's up to you if you want to log them out on a pure network error (e.g., server offline).
-        // Usually, we only clear on explicit 401s, which your apiRequest -> getCurrentUser logic handles.
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    initAuth();
-  }, []);
-
-  // Sync state changes to localStorage (e.g. after profile edit)
-  useEffect(() => {
-    if (user) {
-      localStorage.setItem("user", JSON.stringify(user));
-    }
-    // We don't remove on null here to avoid wiping during initial load before hydration,
-    // explicitly handle logout/clear in specific actions if needed, 
-    // or rely on the fact that logout() calls removeItem.
-  }, [user]);
-
-  // Protect routes
-  useEffect(() => {
-    if (isLoading) return;
-
-    const isProtected = PROTECTED_ROUTES.some(route =>
-      pathname === route || pathname.startsWith(`${route}/`)
-    );
-
-    if (isProtected && !user) {
-      // Append the current path so your login page can redirect them back here
-      router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
-    }
-  }, [pathname, user, isLoading, router]);
-
+export const UserProvider = ({ children, initialUser }: UserProviderProps) => {
+  // Initialize state directly from the server. No loading spinners needed!
+  const [user, setUser] = useState<User | null>(initialUser);
 
   const logout = () => {
     setUser(null);
+    // Note: The actual call to api.logout() should happen in your UI component
+    // (like the Navbar logout button) right before calling this context function.
   };
 
   return (
-    <UserContext.Provider value={{ user, setUser, isLoading, logout }}>
+    <UserContext.Provider value={{ user, setUser, logout }}>
       {children}
     </UserContext.Provider>
   );

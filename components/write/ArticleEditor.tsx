@@ -24,7 +24,8 @@ import { Superscript } from "@tiptap/extension-superscript"
 import { Selection } from "@tiptap/extensions"
 
 // --- UI Primitives ---
-import { Button } from "@/components/tiptap-ui-primitive/button"
+// import { Button } from "@/components/tiptap-ui-primitive/button"
+import { Button } from "@/components/ui/button"
 import { Spacer } from "@/components/tiptap-ui-primitive/spacer"
 import {
     Toolbar,
@@ -110,22 +111,23 @@ const MainToolbarContent = ({
 
   return (
     <>
-      {/* Back Button - Always Visible */}
       <ToolbarGroup>
         <Button
           onClick={() => router.push("/profile")}
           title="Back to Profile"
+          variant="ghost" // Use a lighter variant for secondary actions
+          size="sm"
         >
-          <ArrowLeftIcon className="size-4 mr-2" />
-          {!isMobile && "Back"}
+          <ArrowLeftIcon className="size-4 md:mr-2" />
+          {!isMobile && "Profile"}
         </Button>
       </ToolbarGroup>
 
       <ToolbarSeparator />
 
-      {/* Editing Tools - Hidden in Preview Mode */}
       {!previewMode && (
         <>
+          {/* History Group */}
           <ToolbarGroup>
             <UndoRedoButton action="undo" />
             <UndoRedoButton action="redo" />
@@ -133,60 +135,72 @@ const MainToolbarContent = ({
 
           <ToolbarSeparator />
 
+          {/* Structure Group */}
           <ToolbarGroup>
             <HeadingDropdownMenu levels={[1, 2, 3, 4]} portal={isMobile} />
             <ListDropdownMenu types={["bulletList", "orderedList", "taskList"]} portal={isMobile} />
-            <BlockquoteButton />
-            <CodeBlockButton />
           </ToolbarGroup>
 
           <ToolbarSeparator />
 
+          {/* Core Formatting Group */}
           <ToolbarGroup>
             <MarkButton type="bold" />
             <MarkButton type="italic" />
-            <MarkButton type="strike" />
-            <MarkButton type="code" />
             <MarkButton type="underline" />
-            {!isMobile ? <ColorHighlightPopover /> : <ColorHighlightPopoverButton onClick={onHighlighterClick} />}
             {!isMobile ? <LinkPopover /> : <LinkButton onClick={onLinkClick} />}
           </ToolbarGroup>
 
           <ToolbarSeparator />
 
+          {/* Color & Advanced Group */}
+          <ToolbarGroup>
+            {!isMobile ? <ColorHighlightPopover /> : <ColorHighlightPopoverButton onClick={onHighlighterClick} />}
+            <BlockquoteButton />
+            <CodeBlockButton />
+            {/* If you have a dropdown for "More", put Strike/Code/Sub/Super here */}
+            <MarkButton type="strike" />
+          </ToolbarGroup>
+
+          <ToolbarSeparator />
+
+          {/* Alignment Dropdown (Recommended to replace individual buttons) */}
           <ToolbarGroup>
             <TextAlignButton align="left" />
             <TextAlignButton align="center" />
-            <TextAlignButton align="right" />
-            <TextAlignButton align="justify" />
+            {/* Hide right/justify on mobile to save space */}
+            {!isMobile && <TextAlignButton align="right" />}
+            {!isMobile && <TextAlignButton align="justify" />}
           </ToolbarGroup>
 
           <ToolbarSeparator />
 
           <ToolbarGroup>
-            <ImageUploadButton text="Add" />
+            <ImageUploadButton text={isMobile ? "" : "Add"} />
           </ToolbarGroup>
-
-          <ToolbarSeparator />
         </>
       )}
 
       <Spacer />
 
-      {/* Action Group - Always Visible */}
-      <ToolbarGroup>
+      {/* Action Group */}
+      <ToolbarGroup className="space-x-2">
         <Button
+          variant="outline"
+          size="sm"
           onClick={() => setPreviewMode((prev) => !prev)}
         >
-          {previewMode ? "Exit Preview" : "Preview"}
+          {previewMode ? "Edit" : "Preview"}
         </Button>
 
-        <Button onClick={onSaveClick}>
+        <Button
+          size="sm"
+          className="bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
+          onClick={onSaveClick}
+        >
           Save
         </Button>
       </ToolbarGroup>
-
-      <Spacer />
     </>
   )
 }
@@ -329,10 +343,25 @@ export function ArticleEditor({ initialContent, slug, initialCategory, initialFe
     return (
         <div className="simple-editor-wrapper">
             <EditorContext.Provider value={{ editor }}>
-                <Toolbar
-                    ref={toolbarRef}
-                    className={isMobile ? "fixed bottom-0 left-0 right-0 z-50 border-t bg-background p-2 flex overflow-x-auto gap-2" : ""}
-                >
+              <Toolbar
+                ref={toolbarRef}
+                className={`
+    mx-auto
+    w-full
+    max-w-5xl
+    px-4
+    py-2
+    flex
+    items-center
+    gap-2
+    border-b
+    bg-background
+    sticky
+    top-0
+    z-50
+    ${isMobile ? "overflow-x-auto" : ""}
+  `}
+              >
                     {mobileView === "main" ? (
                         <MainToolbarContent
                             onHighlighterClick={() => setMobileView("highlighter")}

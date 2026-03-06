@@ -1,11 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { SlidersHorizontal, X, Loader2 } from "lucide-react";
+import { SlidersHorizontal, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 import { useArticleLoader } from "@/hooks/useArticleLoader";
-import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
 import { categories } from "@/components/constants";
 import { useUser } from "@/context/UserContext";
 import PostCard from "@/components/dashboard/PostCard";
@@ -14,10 +13,11 @@ export default function ArticlePage({ initialCategory }: { initialCategory: stri
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [showCategories, setShowCategories] = useState(false);
 
-  const { user, isLoading: isUserLoading } = useUser();
+  const { user } = useUser();
   const {
     articles,
     nextPage,
+    previousPage,
     isRefreshing,
     isFetchingMore,
     loadArticles,
@@ -29,28 +29,17 @@ export default function ArticlePage({ initialCategory }: { initialCategory: stri
     // We wrap the async call in a self-executing function or just call it
     // and explicitly handle the promise.
     const fetchData = async () => {
-      if (!isUserLoading) {
-        await loadArticles(undefined, true);
-      }
+      await loadArticles(undefined, false);
     };
 
     fetchData();
-  }, [selectedCategory, isUserLoading, loadArticles]);
+  }, [selectedCategory, loadArticles]);
 
   useEffect(() => {
     return () => {
       clearDelays();
     };
   }, [clearDelays]);
-
-  const loaderRef = useInfiniteScroll({
-    hasMore: !!nextPage,
-    loading: isFetchingMore,
-    onLoadMore: () => {
-      void loadArticles(nextPage!);
-    },
-    delay: 500,
-  });
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -88,7 +77,7 @@ export default function ArticlePage({ initialCategory }: { initialCategory: stri
           )}
 
           <div className="space-y-0 relative">
-            {isRefreshing ? (
+            {isRefreshing || isFetchingMore ? (
               <div className="flex flex-col space-y-8">
                 {[1, 2, 3].map((i) => (
                   <div key={i} className="animate-pulse space-y-4 py-8 border-b">
@@ -116,11 +105,30 @@ export default function ArticlePage({ initialCategory }: { initialCategory: stri
                 )}
               </div>
             )}
-
-            <div ref={loaderRef} className="py-12 flex justify-center">
-              {isFetchingMore && <Loader2 className="w-6 h-6 animate-spin text-primary/40" />}
-            </div>
           </div>
+
+          {(previousPage || nextPage) && !isRefreshing && !isFetchingMore && (
+            <div className="py-12 flex justify-center items-center gap-4">
+              <Button
+                variant="outline"
+                onClick={() => previousPage && void loadArticles(previousPage)}
+                disabled={!previousPage || isFetchingMore}
+                className="rounded-full"
+              >
+                <ChevronLeft className="h-4 w-4 mr-2" />
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => nextPage && void loadArticles(nextPage)}
+                disabled={!nextPage || isFetchingMore}
+                className="rounded-full"
+              >
+                Next
+                <ChevronRight className="h-4 w-4 ml-2" />
+              </Button>
+            </div>
+          )}
         </div>
       </main>
     </div>

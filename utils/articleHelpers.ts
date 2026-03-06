@@ -16,8 +16,8 @@ export function mergeUniqueArticles(
   current: ArticleList[],
   incoming: ArticleList[]
 ): ArticleList[] {
-  const ids = new Set(current.map((a) => a.id));
-  return [...current, ...incoming.filter((a) => !ids.has(a.id))];
+  const slugs = new Set(current.map((a) => a.slug));
+  return [...current, ...incoming.filter((a) => !slugs.has(a.slug))];
 }
 
 

@@ -1,3 +1,4 @@
+import axios, { AxiosError } from "axios";
 import {
   LoginPayload,
   LoginResponse,
@@ -13,136 +14,96 @@ if (!process.env.NEXT_PUBLIC_API_URL) {
 }
 export const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
-const getAuthHeaders = (): Record<string, string> => {
-  if (typeof window === "undefined") return {};
-  const token = localStorage.getItem("accessToken");
-  return token ? { Authorization: `Bearer ${token}` } : {};
-};
-
-async function refreshAccessToken(): Promise<string | null> {
-  if (typeof window === "undefined") return null;
-  const refreshToken = localStorage.getItem("refreshToken");
-  if (!refreshToken) return null;
-
-  try {
-    const response = await fetch(`${API_URL}/auth/refresh/`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ refresh_token: refreshToken }),
-    });
-
-    if (!response.ok) {
-      throw new Error("Refresh failed");
-    }
-
-    const data = await response.json();
-    localStorage.setItem("accessToken", data.access_token);
-    localStorage.setItem("refreshToken", data.refresh_token);
-    return data.access_token;
-  } catch (error) {
-    // Clear tokens on failure
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
-    return null;
-  }
-}
-
-interface CustomRequestInit extends RequestInit {
-  disableAutoRefresh?: boolean;
-}
+// 1. Create the Global Axios Instance
+export const api = axios.create({
+  baseURL: API_URL,
+  withCredentials: true, // CRUCIAL: Automatically attaches HttpOnly cookies
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
 
 // --- QUEUE LOGIC FOR TOKEN REFRESH ---
 let isRefreshing = false;
-let refreshSubscribers: ((token: string) => void)[] = [];
+let refreshSubscribers: (() => void)[] = [];
 
-const subscribeTokenRefresh = (cb: (token: string) => void) => {
+const subscribeTokenRefresh = (cb: () => void) => {
   refreshSubscribers.push(cb);
 };
 
-const onRefreshed = (token: string) => {
-  refreshSubscribers.forEach((cb) => cb(token));
+const onRefreshed = () => {
+  refreshSubscribers.forEach((cb) => cb());
   refreshSubscribers = [];
 };
-// -------------------------------------
 
-// Helper for API requests
-async function apiRequest<T>(endpoint: string, options: CustomRequestInit = {}): Promise<T> {
-  const headers = {
-    "Content-Type": "application/json",
-    ...getAuthHeaders(),
-    ...options.headers,
-  };
+// 2. Setup the Response Interceptor
+api.interceptors.response.use(
+  (response) => {
+    // 2xx status codes trigger this. Axios already parsed the JSON.
+    return response.data;
+  },
+  async (error: AxiosError) => {
+    // Non-2xx status codes trigger this.
+    const originalRequest = error.config as any;
 
-  const response = await fetch(`${API_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
-
-  if (!response.ok) {
-    if (response.status === 401 && !options.disableAutoRefresh) {
-      if (typeof window !== "undefined") {
-
-        // 1. If already refreshing, queue the request
-        if (isRefreshing) {
-          return new Promise((resolve) => {
-            subscribeTokenRefresh((token: string) => {
-              // Retry the request with the newly fetched token
-              resolve(
-                apiRequest<T>(endpoint, {
-                  ...options,
-                  headers: {
-                    ...options.headers,
-                    Authorization: `Bearer ${token}`,
-                  },
-                })
-              );
-            });
+    // Intercept 401s, but skip if we already retried, if it's the refresh endpoint itself,
+    // or if the request explicitly disabled auto-refresh (like account deletion)
+    if (
+      error.response?.status === 401 &&
+      !originalRequest._retry &&
+      originalRequest.url !== "/auth/refresh/" &&
+      !originalRequest.disableAutoRefresh
+    ) {
+      if (isRefreshing) {
+        // Queue this request
+        return new Promise((resolve) => {
+          subscribeTokenRefresh(() => {
+            resolve(api(originalRequest));
           });
-        }
-
-        // 2. Lock the queue and start refreshing
-        isRefreshing = true;
-        const newToken = await refreshAccessToken();
-        isRefreshing = false;
-
-        // 3. Resolve or reject the queue
-        if (newToken) {
-          onRefreshed(newToken);
-          return apiRequest<T>(endpoint, options); // Retry this initial request
-        } else {
-          refreshSubscribers = []; // Clear queue on failure so they don't hang
-        }
+        });
       }
-    }
 
-    let errorMessage = "API Request Failed";
-    try {
-      const text = await response.text();
-      console.log(text);
+      originalRequest._retry = true;
+      isRefreshing = true;
+
       try {
-        const errorData = JSON.parse(text);
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        // If not JSON, use the text response (truncated if too long to avoid cluttering logs)
-        errorMessage = text.slice(0, 300) || errorMessage;
+        // Automatically sends the HttpOnly refresh cookie
+        await api.post("/auth/refresh/");
+
+        isRefreshing = false;
+        onRefreshed();
+
+        // Retry the original request
+        return api(originalRequest);
+      } catch (refreshError) {
+        // Refresh failed (token expired or invalid). Hard logout.
+        isRefreshing = false;
+        refreshSubscribers = [];
+
+        if (typeof window !== "undefined") {
+          localStorage.removeItem("user");
+          sessionStorage.removeItem("user");
+          // Optional: Force reload to clear state or redirect
+          // window.location.href = "/login";
+        }
+        return Promise.reject(refreshError);
       }
-    } catch {
-      // Failed to read text, keep default error
     }
 
-    console.error(`API Error (${response.status}):`, errorMessage);
-    throw new Error(errorMessage);
-  }
+    // Parse backend error messages properly
+    let errorMessage = "API Request Failed";
+    if (error.response?.data && typeof error.response.data === "object") {
+      const data = error.response.data as any;
+      errorMessage = data.detail || data.message || errorMessage;
+    } else if (error.message) {
+      errorMessage = error.message;
+    }
 
-  if (response.status === 204) {
-    return {} as T;
+    console.error(`API Error (${error.response?.status}):`, errorMessage);
+    return Promise.reject(new Error(errorMessage));
   }
+);
 
-  return response.json();
-}
 
 // Helper to transform API data to our consistent UI schema
 export function mapToUISession(apiSession: any): Session {
@@ -164,7 +125,7 @@ export function mapToUIArticle(apiArticle: any): ArticleList {
     description: apiArticle.description,
     category: apiArticle.category, // Handle nested category object
     featured: apiArticle.featured || false,
-    createdAt: apiArticle.created_at || new Date().toISOString(), // Match snake_case from backend
+    createdAt: apiArticle.created_at || new Date().toISOString(),
     readTime: apiArticle.read_time || "5 min",
     isSaved: apiArticle.is_saved || false,
     author: {
@@ -190,40 +151,21 @@ export async function login(payload: LoginPayload): Promise<LoginResponse> {
   formData.append("username", payload.email);
   formData.append("password", payload.password);
 
-  const data = await apiRequest<LoginResponse>("/auth/login/", {
-    method: "POST",
-    body: formData.toString(),
+  return api.post("/auth/login/", formData.toString(), {
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
     },
   });
-
-  if (typeof window !== 'undefined') {
-    localStorage.setItem("accessToken", data.access_token);
-    localStorage.setItem("refreshToken", data.refresh_token);
-    localStorage.setItem("user", JSON.stringify(data.user));
-  }
-  return data;
 }
 
 export async function register(payload: RegisterFormData): Promise<RegisterResponse> {
-  return apiRequest<RegisterResponse>("/auth/register/", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  return api.post<any, RegisterResponse>("/auth/register/", payload);
 }
 
 export async function logout() {
-  const refreshToken = typeof window !== 'undefined' ? localStorage.getItem("refreshToken") : null;
-
-  await apiRequest("/auth/logout/", {
-    method: "POST",
-    body: JSON.stringify({ refresh_token: refreshToken })
-  }).catch(console.error);
+  await api.post("/auth/logout/").catch(console.error);
 
   if (typeof window !== 'undefined') {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
     localStorage.removeItem("user");
     sessionStorage.removeItem("user");
   }
@@ -232,7 +174,7 @@ export async function logout() {
 
 export const getCurrentUser = async () => {
   try {
-    const user = await apiRequest<User>("/auth/me/");
+    const user = await api.get<any, User>("/auth/me/");
     return { ok: true, data: user, error: null };
   } catch (err: any) {
     return { ok: false, data: null, error: err.message };
@@ -240,30 +182,24 @@ export const getCurrentUser = async () => {
 };
 
 export async function updateProfile(data: Partial<User>): Promise<User> {
-  return apiRequest<User>("/auth/me/", {
-    method: "PATCH",
-    body: JSON.stringify(data),
-  });
+  return api.patch<any, User>("/auth/me/", data);
 }
 
 export async function profile(): Promise<User> {
-  return apiRequest<User>("/auth/me/");
+  return api.get<any, User>("/auth/me/");
 }
 
 export async function changePassword(current: string, newPass: string) {
-  return apiRequest("/auth/password/", {
-    method: "POST",
-    body: JSON.stringify({ current_password: current, new_password: newPass })
-  });
+  return api.post("/auth/password/", { current_password: current, new_password: newPass });
 }
 
 export async function deleteAccount(password?: string) {
   const body = password ? { password } : {};
-  return apiRequest("/auth/me/", {
-    method: "DELETE",
-    body: JSON.stringify(body),
-    disableAutoRefresh: true
-  });
+  // For Axios DELETE, the body goes inside a `data` config object
+  return api.delete("/auth/me/", {
+    data: body,
+    disableAutoRefresh: true,
+  } as any);
 }
 
 
@@ -271,20 +207,23 @@ export async function deleteAccount(password?: string) {
 
 export async function getArticles(categoryOrUrl?: string, isNextPageUrl = false) {
   let endpoint = "/articles/";
+  const apiPrefix = "/api";
 
   if (isNextPageUrl && categoryOrUrl) {
-    // If it's a pagination URL, we just use the path and query string
-    // to prevent appending the base API_URL twice in apiRequest
-    try {
-      const url = new URL(categoryOrUrl);
-      // Extracts something like: "/articles/?skip=10&limit=10"
-      endpoint = url.pathname.replace('/api', '') + url.search;
-    } catch {
-      // Fallback if it's already a relative path
+    // 1. Check if the URL starts with /api
+    if (categoryOrUrl.startsWith(apiPrefix)) {
+      // Strip the /api prefix so Axios doesn't double it
+      endpoint = categoryOrUrl.substring(apiPrefix.length);
+    } else {
       endpoint = categoryOrUrl;
     }
+    // Also strip the origin if it's a full URL
+    // try {
+    //   const urlObj = new URL(endpoint, "http://dummy.com");
+    //   endpoint = urlObj.pathname + urlObj.search;
+    // } catch (e) { }
   } else {
-    // Standard category fetch
+    // Standard initial fetch logic
     const params = new URLSearchParams();
     if (categoryOrUrl && categoryOrUrl !== "All") {
       params.append("category", categoryOrUrl);
@@ -294,68 +233,61 @@ export async function getArticles(categoryOrUrl?: string, isNextPageUrl = false)
     if (queryString) endpoint += `?${queryString}`;
   }
 
-  const data = await apiRequest<any>(endpoint);
+  const data = await api.get<any, any>(endpoint);
 
-  // Safely handle both paginated dicts and flat arrays
   const results = Array.isArray(data) ? data : (data.items || data.results || []);
 
   return {
     count: data.count || results.length,
     next: data.next || null,
     previous: data.previous || null,
-    results: results.map(mapToUIArticle) // The mapping function injects isSaved
+    results: results.map(mapToUIArticle)
   };
 }
 
+
 export async function getArticle(slug: string) {
-  const data = await apiRequest<any>(`/articles/${slug}/`);
+  const data = await api.get<any, any>(`/articles/${slug}/`);
   return mapToUIArticleDetail(data);
 }
 
-// Revert to client-side calling backend for consistency with "populating platform"
 export async function createArticle(payload: ArticlePayload) {
-  const data = await apiRequest<any>("/articles/", {
-    method: "POST",
-    body: JSON.stringify(payload)
-  });
+  const data = await api.post<any, any>("/articles/", payload);
   return mapToUIArticleDetail(data);
 }
 
 export async function updateArticle(slug: string, payload: Partial<ArticlePayload>) {
-  const data = await apiRequest<any>(`/articles/${slug}/`, {
-    method: "PATCH",
-    body: JSON.stringify(payload)
-  });
+  const data = await api.patch<any, any>(`/articles/${slug}/`, payload);
   return mapToUIArticleDetail(data);
 }
 
 export async function deleteArticle(slug: string) {
-  return apiRequest(`/articles/${slug}/`, { method: "DELETE" });
+  return api.delete(`/articles/${slug}/`);
 }
 
 export async function saveArticle(slug: string) {
-  return apiRequest(`/articles/${slug}/save`, { method: "POST" });
+  return api.post(`/articles/${slug}/save`);
 }
 
 export async function unsaveArticle(slug: string) {
-  return apiRequest(`/articles/${slug}/save`, { method: "DELETE" });
+  return api.delete(`/articles/${slug}/save`);
 }
+
 export async function getSavedArticles() {
-  const data = await apiRequest<any[]>("/me/saved/");
+  const data = await api.get<any, any[]>("/me/saved/");
   return data.map(mapToUIArticle);
 }
 
 export async function ownArticles() {
-  const data = await apiRequest<any[]>("/me/articles/");
+  const data = await api.get<any, any[]>("/me/articles/");
   return data.map(mapToUIArticle);
 }
+
 
 // --- USER SPECIFIC ---
 
 export async function userArticles(authorId: number, page = 1) {
-  // We need to fetch by author ID. 
-  // Backend: /users/{id}/articles
-  const data = await apiRequest<any[]>(`/users/${authorId}/articles/`);
+  const data = await api.get<any, any[]>(`/users/${authorId}/articles/`);
 
   return {
     count: data.length,
@@ -369,39 +301,26 @@ export async function userArticles(authorId: number, page = 1) {
 // --- SESSIONS & SOCIAL ---
 
 export async function getSessions() {
-  const data = await apiRequest<any[]>("/security/sessions/");
+  const data = await api.get<any, any[]>("/security/sessions/");
   return data.map(mapToUISession);
 }
 
 export async function terminateSession(sessionId: string) {
-  return apiRequest(`/security/sessions/${sessionId}/`, { method: "DELETE" });
+  return api.delete(`/security/sessions/${sessionId}/`);
 }
 
 export async function socialAccounts() {
-  return apiRequest<any[]>("/security/social/");
+  return api.get<any, any[]>("/security/social/");
 }
 
 export async function linkToGoogle(payload: GooglePayload) {
-  return apiRequest("/security/social/google/", {
-    method: "POST",
-    body: JSON.stringify(payload)
-  });
+  return api.post("/security/social/google/", payload);
 }
 
 export async function unlinkSocial(id: number) {
-  return apiRequest(`/security/social/${id}/`, { method: "DELETE" });
+  return api.delete(`/security/social/${id}/`);
 }
 
 export async function loginWithGoogle(payload: GooglePayload): Promise<LoginResponse> {
-  const data = await apiRequest<LoginResponse>("/auth/google/", {
-    method: "POST",
-    body: JSON.stringify(payload)
-  });
-
-  if (typeof window !== 'undefined') {
-    localStorage.setItem("accessToken", data.access_token);
-    localStorage.setItem("refreshToken", data.refresh_token);
-    localStorage.setItem("user", JSON.stringify(data.user));
-  }
-  return data;
+  return api.post("/auth/google/", payload);
 }

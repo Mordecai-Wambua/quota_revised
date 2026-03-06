@@ -7,6 +7,8 @@ import { Footer } from "@/components/layout/footer";
 import { UserProvider } from "@/context/UserContext";
 import { Toaster } from "react-hot-toast";
 import "./globals.css";
+import { getCurrentUser } from "@/lib/auth";
+
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 const merriweather = Merriweather({
@@ -20,11 +22,12 @@ export const metadata: Metadata = {
     description: "Share your perspective.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
     children,
 }: {
     children: React.ReactNode;
 }) {
+  const user = await getCurrentUser();
     return (
         <html lang="en" suppressHydrationWarning>
             <body className={`${inter.variable} ${merriweather.variable} font-sans antialiased bg-background text-foreground`}>
@@ -34,7 +37,7 @@ export default function RootLayout({
                     enableSystem
                     disableTransitionOnChange
                 >
-                    <UserProvider>
+                  <UserProvider initialUser={user}>
                         <div className="flex min-h-screen flex-col">
                             <Navbar />
                             <main className="flex-1 flex flex-col">

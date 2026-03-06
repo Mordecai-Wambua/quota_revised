@@ -16,7 +16,7 @@ export interface User {
   last_name?: string;
   bio?: string;
   image?: string;
-  date_joined?: string; // Keep for backward compatibility if needed, but backend sends created_at
+  date_joined?: string;
   created_at?: string;
   location?: string;
   website?: string;
@@ -57,13 +57,6 @@ export interface LoginPayload {
   password: string;
 }
 
-// export interface LoginResponse {
-//   refresh: string;
-//   access: string;
-//   access_expiration: string;
-//   refresh_expiration: string;
-//   user: User
-// }
 export interface LoginResponse {
   access_token: string,
   refresh_token: string,
