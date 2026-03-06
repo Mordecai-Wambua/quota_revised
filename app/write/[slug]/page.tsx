@@ -7,6 +7,7 @@ import { Loader2 } from "lucide-react";
 
 import { getArticle } from "@/lib/api";
 import { ArticleEditor } from "@/components/write/ArticleEditor";
+import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 
 export default function EditArticlePage() {
   const { slug } = useParams();
@@ -32,17 +33,15 @@ export default function EditArticlePage() {
   }
 
   return (
-    // <article className="mx-auto max-w-4xl px-4 py-12 flex flex-col flex-1">
-    // <main className="min-h-screen bg-background">
-    //   <div className="max-w-4xl mx-auto">
-    // <main className="min-h-screen bg-background mx-auto max-w-4xl px-4 py-12">
-    <main className="min-h-screen bg-background">
-      <ArticleEditor
-        initialContent={post.content && typeof post.content === 'string' ? JSON.parse(post.content) : post.content}
-        slug={slug as string}
-        initialCategory={typeof post.category === 'object' ? post.category?.name : post.category}
-        initialFeatured={post.featured}
-      />
-    </main>
+    <ProtectedRoute>
+      <main className="min-h-screen bg-background">
+        <ArticleEditor
+          initialContent={post.content && typeof post.content === 'string' ? JSON.parse(post.content) : post.content}
+          slug={slug as string}
+          initialCategory={typeof post.category === 'object' ? post.category?.name : post.category}
+          initialFeatured={post.featured}
+        />
+      </main>
+    </ProtectedRoute>
   );
 }

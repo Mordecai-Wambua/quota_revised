@@ -99,8 +99,16 @@ api.interceptors.response.use(
       errorMessage = error.message;
     }
 
+    // console.error(`API Error (${error.response?.status}):`, errorMessage);
+    // return Promise.reject(new Error(errorMessage));
+
+    // api.ts - inside the interceptor error handler
+    const customError: any = new Error(errorMessage);
+    customError.status = error.response?.status; // Preserve the status code
+    customError.response = error.response;       // Preserve the response object
+
     console.error(`API Error (${error.response?.status}):`, errorMessage);
-    return Promise.reject(new Error(errorMessage));
+    return Promise.reject(customError);
   }
 );
 
@@ -286,7 +294,7 @@ export async function ownArticles() {
 
 // --- USER SPECIFIC ---
 
-export async function userArticles(authorId: number, page = 1) {
+export async function userArticles(authorId: number) {
   const data = await api.get<any, any[]>(`/users/${authorId}/articles/`);
 
   return {

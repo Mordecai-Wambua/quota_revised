@@ -24,9 +24,9 @@ export function useArticleLoader(initialCategory: string) {
       else setIsFetchingMore(true);
 
       try {
-        console.log(`[useArticleLoader] Fetching: ${urlOrCategory ?? initialCategory}, isPagination: ${isActualPagination}`);
+        // console.log(`[useArticleLoader] Fetching: ${urlOrCategory ?? initialCategory}, isPagination: ${isActualPagination}`);
         const data = await getArticles(urlOrCategory ?? initialCategory, isActualPagination);
-        console.log(`[useArticleLoader] Response:`, data);
+        // console.log(`[useArticleLoader] Response:`, data);
 
         if (!isActualPagination) {
           setArticles(data.results);

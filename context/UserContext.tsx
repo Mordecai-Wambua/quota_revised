@@ -1,12 +1,13 @@
-// context/UserContext.tsx
 "use client";
 
-import { createContext, useContext, useState, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { User } from "@/components/constants";
+import { getCurrentUser } from "@/lib/api"; // Import your Axios fetcher
 
 interface UserContextType {
   user: User | null;
   setUser: (user: User | null) => void;
+  isLoading: boolean; // Add this to prevent UI flashing
   logout: () => void;
 }
 
@@ -14,21 +15,38 @@ const UserContext = createContext<UserContextType | undefined>(undefined);
 
 interface UserProviderProps {
   children: ReactNode;
-  initialUser: User | null; // Accept the server-fetched user
 }
 
-export const UserProvider = ({ children, initialUser }: UserProviderProps) => {
-  // Initialize state directly from the server. No loading spinners needed!
-  const [user, setUser] = useState<User | null>(initialUser);
+export const UserProvider = ({ children }: UserProviderProps) => {
+  const [user, setUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Fetch the user on initial client mount
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        const response = await getCurrentUser();
+
+        // Use the safe response structure you built in api.ts
+        if (response.ok && response.data) {
+          setUser(response.data);
+        }
+      } catch (error) {
+        console.error("Failed to initialize auth:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    initAuth();
+  }, []);
 
   const logout = () => {
     setUser(null);
-    // Note: The actual call to api.logout() should happen in your UI component
-    // (like the Navbar logout button) right before calling this context function.
   };
 
   return (
-    <UserContext.Provider value={{ user, setUser, logout }}>
+    <UserContext.Provider value={{ user, setUser, isLoading, logout }}>
       {children}
     </UserContext.Provider>
   );
