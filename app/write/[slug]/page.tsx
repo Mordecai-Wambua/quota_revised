@@ -1,13 +1,25 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import toast from "react-hot-toast";
 import { Loader2 } from "lucide-react";
 
 import { getArticle } from "@/lib/api";
-import { ArticleEditor } from "@/components/write/ArticleEditor";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+
+const ArticleEditor = dynamic(
+  () => import("@/components/write/ArticleEditor").then((mod) => mod.ArticleEditor),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    ),
+  }
+);
 
 export default function EditArticlePage() {
   const { slug } = useParams();

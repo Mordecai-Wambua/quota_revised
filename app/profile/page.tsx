@@ -7,6 +7,7 @@ import EditProfileButton from "@/components/profile/EditProfileButton";
 import ProfileClient from "@/app/profile/ProfileClient";
 import { useUser } from "@/context/UserContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import Image from "next/image";
 
 export default function ProfilePage() {
   const { user } = useUser();
@@ -18,7 +19,12 @@ export default function ProfilePage() {
           <div className="flex flex-col md:flex-row items-center gap-4">
             <div className="h-16 w-16 rounded-full bg-accent flex items-center justify-center text-2xl font-bold text-accent-foreground overflow-hidden shadow-sm">
               {user?.image ? (
-                <img src={user.image} alt={user.first_name || user.email.charAt(0)} className="h-full w-full object-cover" />
+                <Image
+                  src={user.image}
+                  alt={user.first_name || user.email.charAt(0)}
+                  fill
+                  className="object-cover"
+                />
               ) : (
                 <div className="h-full w-full bg-muted flex items-center justify-center">
                   <span className="text-xl uppercase font-serif">{user?.email.charAt(0)}</span>

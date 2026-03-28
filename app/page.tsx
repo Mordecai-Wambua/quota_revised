@@ -3,7 +3,7 @@ import { getArticles } from "@/lib/api";
 import HomeFeed from "@/components/home/HomeFeed";
 import type { ArticleList } from "@/components/constants";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600; // revalidate every hour
 
 export default async function HomePage() {
   let articles: ArticleList[] = [];

@@ -41,7 +41,7 @@ export default function PostCard({
       toast.success("Post deleted successfully!");
       if (onDeleted) onDeleted(post.slug);
     } catch (err: any) {
-      toast.error(err.message || "Failed to delete post");
+      toast.error(err instanceof Error ? err.message : "Failed to delete post");
     } finally {
       setIsDeleting(false);
       setShowDeleteDialog(false);
@@ -55,7 +55,7 @@ export default function PostCard({
       toast.success("Removed from saved articles");
       if (onUnsaved) onUnsaved(post.slug);
     } catch (err: any) {
-      toast.error(err.message || "Failed to unsave post");
+      toast.error(err instanceof Error ? err.message : "Failed to unsave post");
       setIsUnsaving(false);
     }
   };

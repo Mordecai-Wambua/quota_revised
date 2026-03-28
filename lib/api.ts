@@ -6,7 +6,7 @@ import {
   RegisterResponse,
   ArticlePayload,
   GooglePayload,
-  User, ArticleDetail, ArticleList, Session
+  User, ArticleDetail, ArticleList, Session, PaginatedResponse
 } from "@/components/constants";
 
 if (!process.env.NEXT_PUBLIC_API_URL) {
@@ -126,20 +126,25 @@ export function mapToUISession(apiSession: any): Session {
 }
 
 export function mapToUIArticle(apiArticle: any): ArticleList {
+  const authorName = apiArticle.author
+    ? `${apiArticle.author.first_name || ""} ${apiArticle.author.last_name || ""}`.trim() || "Unknown"
+    : "Unknown";
+
   return {
     id: apiArticle.id,
     slug: apiArticle.slug,
     title: apiArticle.title,
     description: apiArticle.description,
-    category: apiArticle.category, // Handle nested category object
+    category: typeof apiArticle.category === "object" ? apiArticle.category.name : apiArticle.category,
     featured: apiArticle.featured || false,
     createdAt: apiArticle.created_at || new Date().toISOString(),
     readTime: apiArticle.read_time || "5 min",
     isSaved: apiArticle.is_saved || false,
     author: {
-      name: `${apiArticle.author?.first_name} ${apiArticle.author?.last_name}` || "Unknown",
-      image: apiArticle.author?.image || null
-    }
+      name: authorName,
+      image: apiArticle.author?.image || null,
+    },
+    coverImage: apiArticle.cover_image || apiArticle.coverImage || null,
   };
 }
 
@@ -170,17 +175,17 @@ export async function register(payload: RegisterFormData): Promise<RegisterRespo
   return api.post<any, RegisterResponse>("/auth/register/", payload);
 }
 
-export async function logout() {
+export async function logout(): Promise<{ message: string }> {
   await api.post("/auth/logout/").catch(console.error);
 
-  if (typeof window !== 'undefined') {
+  if (typeof window !== "undefined") {
     localStorage.removeItem("user");
     sessionStorage.removeItem("user");
   }
   return { message: "Logged out" };
 }
 
-export const getCurrentUser = async () => {
+export const getCurrentUser = async (): Promise<{ ok: boolean; data: User | null; error: string | null }> => {
   try {
     const user = await api.get<any, User>("/auth/me/");
     return { ok: true, data: user, error: null };
@@ -193,15 +198,11 @@ export async function updateProfile(data: Partial<User>): Promise<User> {
   return api.patch<any, User>("/auth/me/", data);
 }
 
-export async function profile(): Promise<User> {
-  return api.get<any, User>("/auth/me/");
-}
-
-export async function changePassword(current: string, newPass: string) {
+export async function changePassword(current: string, newPass: string): Promise<any> {
   return api.post("/auth/password/", { current_password: current, new_password: newPass });
 }
 
-export async function deleteAccount(password?: string) {
+export async function deleteAccount(password?: string): Promise<any> {
   const body = password ? { password } : {};
   // For Axios DELETE, the body goes inside a `data` config object
   return api.delete("/auth/me/", {
@@ -254,39 +255,39 @@ export async function getArticles(categoryOrUrl?: string, isNextPageUrl = false)
 }
 
 
-export async function getArticle(slug: string) {
+export async function getArticle(slug: string): Promise<ArticleDetail> {
   const data = await api.get<any, any>(`/articles/${slug}/`);
   return mapToUIArticleDetail(data);
 }
 
-export async function createArticle(payload: ArticlePayload) {
+export async function createArticle(payload: ArticlePayload): Promise<ArticleDetail> {
   const data = await api.post<any, any>("/articles/", payload);
   return mapToUIArticleDetail(data);
 }
 
-export async function updateArticle(slug: string, payload: Partial<ArticlePayload>) {
+export async function updateArticle(slug: string, payload: Partial<ArticlePayload>): Promise<ArticleDetail> {
   const data = await api.patch<any, any>(`/articles/${slug}/`, payload);
   return mapToUIArticleDetail(data);
 }
 
-export async function deleteArticle(slug: string) {
+export async function deleteArticle(slug: string): Promise<any> {
   return api.delete(`/articles/${slug}/`);
 }
 
-export async function saveArticle(slug: string) {
+export async function saveArticle(slug: string): Promise<any> {
   return api.post(`/articles/${slug}/save`);
 }
 
-export async function unsaveArticle(slug: string) {
+export async function unsaveArticle(slug: string): Promise<any> {
   return api.delete(`/articles/${slug}/save`);
 }
 
-export async function getSavedArticles() {
+export async function getSavedArticles(): Promise<ArticleList[]> {
   const data = await api.get<any, any[]>("/me/saved/");
   return data.map(mapToUIArticle);
 }
 
-export async function ownArticles() {
+export async function ownArticles(): Promise<ArticleList[]> {
   const data = await api.get<any, any[]>("/me/articles/");
   return data.map(mapToUIArticle);
 }
@@ -294,7 +295,7 @@ export async function ownArticles() {
 
 // --- USER SPECIFIC ---
 
-export async function userArticles(authorId: number) {
+export async function userArticles(authorId: number): Promise<PaginatedResponse<ArticleList>> {
   const data = await api.get<any, any[]>(`/users/${authorId}/articles/`);
 
   return {
@@ -308,24 +309,24 @@ export async function userArticles(authorId: number) {
 
 // --- SESSIONS & SOCIAL ---
 
-export async function getSessions() {
+export async function getSessions(): Promise<Session[]> {
   const data = await api.get<any, any[]>("/security/sessions/");
   return data.map(mapToUISession);
 }
 
-export async function terminateSession(sessionId: string) {
+export async function terminateSession(sessionId: string): Promise<any> {
   return api.delete(`/security/sessions/${sessionId}/`);
 }
 
-export async function socialAccounts() {
+export async function socialAccounts(): Promise<any[]> {
   return api.get<any, any[]>("/security/social/");
 }
 
-export async function linkToGoogle(payload: GooglePayload) {
+export async function linkToGoogle(payload: GooglePayload): Promise<any> {
   return api.post("/security/social/google/", payload);
 }
 
-export async function unlinkSocial(id: number) {
+export async function unlinkSocial(id: number): Promise<any> {
   return api.delete(`/security/social/${id}/`);
 }
 

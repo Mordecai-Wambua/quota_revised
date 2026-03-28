@@ -16,9 +16,46 @@ const merriweather = Merriweather({
   variable: "--font-serif",
 });
 
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://quota.blog";
+
 export const metadata: Metadata = {
-  title: "Quota",
-  description: "Share your perspective.",
+  metadataBase: new URL(APP_URL),
+  title: {
+    default: "Quota",
+    template: "%s | Quota",
+  },
+  description: "Share your perspective on the modern blog platform.",
+  keywords: ["blog", "writing", "articles", "perspective", "quota"],
+  authors: [{ name: "Quota Team" }],
+  creator: "Quota Team",
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: APP_URL,
+    siteName: "Quota",
+    title: "Quota",
+    description: "Share your perspective on the modern blog platform.",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Quota",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Quota",
+    description: "Share your perspective on the modern blog platform.",
+    images: ["/og-image.png"],
+  },
+  icons: {
+    icon: "/favicon.ico",
+    shortcut: "/favicon.ico",
+    apple: "/apple-touch-icon.png",
+  },
+  manifest: "/site.webmanifest",
 };
 
 export default function RootLayout({
@@ -35,7 +72,6 @@ export default function RootLayout({
       enableSystem
       disableTransitionOnChange
     >
-      {/* Remove initialUser prop entirely */}
       <UserProvider>
         <div className="flex min-h-screen flex-col">
           <Navbar />

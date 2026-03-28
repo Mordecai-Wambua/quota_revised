@@ -8,6 +8,7 @@ import { useUser } from "@/context/UserContext";
 import { Button } from "@/components/ui/button";
 import { logout as apiLogout } from "@/lib/api";
 import { useScrollDirection } from "@/hooks/use-scroll-direction";
+import Image from "next/image";
 import {
   Loader2, User, Settings, LogOut, FileText, Menu
 } from "lucide-react";
@@ -93,7 +94,12 @@ export function Navbar() {
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" className="relative h-9 w-9 rounded-full border border-border/40 p-0 overflow-hidden">
                     {user.image ? (
-                      <img src={user.image} alt={user.first_name || "User"} className="h-full w-full object-cover" />
+                      <Image
+                        src={user.image}
+                        alt={user.first_name || "User"}
+                        fill
+                        className="object-cover"
+                      />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center bg-accent text-accent-foreground">
                                                 <span className="text-xs font-bold">

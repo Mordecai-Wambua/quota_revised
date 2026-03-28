@@ -126,6 +126,7 @@ export interface ArticleList {
     image: string | null;
   };
   isSaved?: boolean;
+  coverImage?: string | null;
 }
 
 export interface ArticlePayload {
