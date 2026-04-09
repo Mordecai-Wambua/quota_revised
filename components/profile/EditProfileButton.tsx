@@ -4,11 +4,14 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import EditProfileModal from "@/components/profile/EditProfileModal";
 import { User } from "@/components/constants";
-import { useUser } from "@/context/UserContext";
+import { useAuthStore } from "@/store/useAuthStore";
+import { useQueryClient } from "@tanstack/react-query";
 
 export default function EditProfileButton({ user: initialUser }: { user: User }) {
   const [isOpen, setIsOpen] = useState(false);
-  const { setUser } = useUser(); // Update global context if they save edits
+
+  const queryClient = useQueryClient();
+  const { setUser } = useAuthStore();
 
   return (
     <>
@@ -25,9 +28,11 @@ export default function EditProfileButton({ user: initialUser }: { user: User })
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
         onUserUpdated={(updatedUser) => {
+          // 1. Update Zustand (Updates Navbar/UI immediately)
           setUser(updatedUser);
-          // Optional: You can call router.refresh() here to force the Server
-          // Component header to re-fetch the updated name/avatar from the backend.
+
+          // 2. Update React Query Cache (Keeps background fetches synced)
+          queryClient.setQueryData(["authUser"], updatedUser);
         }}
       />
     </>

@@ -1,60 +1,86 @@
 "use client";
 
-import { useState } from "react";
-import { saveArticle, unsaveArticle } from "@/lib/api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { saveArticle, unsaveArticle, getSavedArticles } from "@/lib/api";
 import { Bookmark, BookmarkCheck } from "lucide-react";
 import { toast } from "react-hot-toast";
+import { useAuth } from "@/hooks/useAuth";
+import { useRouter } from "next/navigation";
 
-interface SaveButtonProps {
-  slug: string;
-  // If your backend article list returns an 'isSaved' boolean, pass it here.
-  // Otherwise, it defaults to false.
-  initiallySaved?: boolean;
-}
+export default function SaveButton({ slug }: { slug: string }) {
+  const queryClient = useQueryClient();
+  const { user, isLoading: isAuthLoading } = useAuth();
+  const router = useRouter();
 
-export default function SaveButton({ slug, initiallySaved = false }: SaveButtonProps) {
-  const [isSaved, setIsSaved] = useState(initiallySaved);
-  const [isLoading, setIsLoading] = useState(false);
+  // 1. Fetch ONLY the saved items for this specific user
+  const { data: savedSlugs, isLoading: isSavedLoading } = useQuery({
+    queryKey: ["savedArticles", user?.id],
+    queryFn: async () => {
+      const articles = await getSavedArticles();
+      return articles.map((a: any) => a.slug);
+    },
+    enabled: !!user,
+    staleTime: 1000 * 60 * 30,
+  });
 
-  // console.log("SaveButton rendered with slug:", slug);
-  // console.log("SaveButton initiallySaved:", initiallySaved);
+  const isSaved = savedSlugs?.includes(slug) || false;
+  const isLoading = isAuthLoading || (!!user && isSavedLoading);
 
-  const handleToggleSave = async () => {
-    if (isLoading) return;
+  // 2. The Mutation
+  const toggleSaveMutation = useMutation({
+    mutationFn: () => (isSaved ? unsaveArticle(slug) : saveArticle(slug)),
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: ["savedArticles", user?.id] });
+      const previousSaved = queryClient.getQueryData<string[]>(["savedArticles", user?.id]);
 
-    // 1. Optimistic Update (change UI instantly)
-    const previousState = isSaved;
-    setIsSaved(!isSaved);
-    setIsLoading(true);
+      queryClient.setQueryData(["savedArticles", user?.id], (old: string[] = []) => {
+        return isSaved ? old.filter((s) => s !== slug) : [...old, slug];
+      });
 
-    try {
-      // 2. Perform API Call
-      if (previousState) {
-        await unsaveArticle(slug);
-        toast.success("Removed from saved articles");
-      } else {
-        await saveArticle(slug);
-        toast.success("Article saved for later");
+      return { previousSaved };
+    },
+    onError: (err, variables, context) => {
+      if (context?.previousSaved) {
+        queryClient.setQueryData(["savedArticles", user?.id], context.previousSaved);
       }
-    } catch (error) {
-      // 3. Revert UI if the API call fails
-      setIsSaved(previousState);
       toast.error("Failed to update saved status");
-    } finally {
-      setIsLoading(false);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["savedArticles", user?.id] });
+    },
+    onSuccess: () => {
+      toast.success(isSaved ? "Removed from saved articles" : "Article saved for later");
     }
+  });
+
+  // 3. Render States
+  if (isLoading) {
+    return <div className="h-6 w-28 rounded-full bg-muted animate-pulse" />;
+  }
+
+  // 4. Intercept the click for unauthenticated users
+  const handleAction = (e: React.MouseEvent) => {
+    e.preventDefault();
+
+    if (!user) {
+      toast.error("Please sign in to save articles.");
+      router.push("/login");
+      return;
+    }
+
+    toggleSaveMutation.mutate();
   };
 
   return (
     <button
-      onClick={handleToggleSave}
-      disabled={isLoading}
+      onClick={handleAction}
+      disabled={toggleSaveMutation.isPending}
       className={`flex items-center gap-1.5 transition-colors rounded-full border px-2.5 py-0.5 font-medium text-xs
         ${isSaved
         ? "border-primary text-primary bg-primary/5 hover:bg-primary/10"
         : "border-border/60 text-muted-foreground hover:text-foreground hover:border-border"
       }
-        ${isLoading ? "opacity-50 cursor-not-allowed" : ""}
+        ${toggleSaveMutation.isPending ? "opacity-50 cursor-not-allowed" : ""}
       `}
     >
       {isSaved ? (

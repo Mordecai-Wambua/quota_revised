@@ -4,9 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { useUser } from "@/context/UserContext";
+import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { logout as apiLogout } from "@/lib/api";
 import { useScrollDirection } from "@/hooks/use-scroll-direction";
 import Image from "next/image";
 import {
@@ -32,15 +31,14 @@ export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   // 1. Destructure isLoading from context
-  const { user, isLoading, logout } = useUser();
+  const { user, isLoading, logout } = useAuth();
   const scrollDirection = useScrollDirection();
 
   const handleLogout = async () => {
     try {
-      await apiLogout();
-      logout();
+      await logout();
       router.push("/");
-      router.refresh(); // Ensure all client states are cleared
+      router.refresh();
     } catch (error) {
       console.error("Logout failed:", error);
     }

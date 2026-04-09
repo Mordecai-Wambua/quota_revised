@@ -47,11 +47,19 @@ export const Register = () => {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+
+    // 1. Client-Side Whitespace Validation
+    if (!formData.email.trim() || !formData.password1.trim() || !formData.password2.trim()) {
+      setError("Please fill out all fields with valid characters.");
+      return;
+    }
+
     setLoading(true);
     setError(null);
     setErrors({});
 
     try {
+      // 2. Password Match Validation
       if (formData.password1 !== formData.password2) {
         setErrors({ password2: ["Passwords do not match"] });
         setLoading(false);
@@ -64,17 +72,16 @@ export const Register = () => {
         password: formData.password1,
       };
 
-      await register(payload as any); // Cast to any to bypass client-side type strictness for now
+      await register(payload as any);
       router.replace("/login?registered=1");
     } catch (err: any) {
       if (err.fieldErrors) {
-        setErrors(err.fieldErrors); // show field-level errors
+        setErrors(err.fieldErrors);
       }
 
       if (err.nonFieldError) {
-        setError(err.nonFieldError); // show global error
+        setError(err.nonFieldError);
       } else if (!err.fieldErrors) {
-        // only fallback if no field errors
         if (err instanceof Error) {
           setError(err.message);
         } else {
@@ -153,7 +160,9 @@ export const Register = () => {
               </div>
             </div>
 
-            <GoogleLoginButton />
+            {/* Pass setError to utilize the global error banner */}
+            <GoogleLoginButton setError={setError} />
+
           </div>
         </CardContent>
         <CardFooter>
