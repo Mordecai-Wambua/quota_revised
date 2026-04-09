@@ -8,7 +8,7 @@ import { ownArticles, getSavedArticles, getSessions, socialAccounts, terminateSe
 import { User } from "@/components/constants";
 import PostCard from "@/components/dashboard/PostCard";
 import Link from "next/link";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import AboutTab from "@/components/profile/AboutTab";
 import SettingsTab from "@/components/profile/SettingsTab";
 import { toast } from "react-hot-toast";
@@ -19,7 +19,6 @@ interface ProfileClientProps {
 
 export default function ProfileClient({ initialUser }: ProfileClientProps) {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const queryClient = useQueryClient();
 
   const user = initialUser;

@@ -33,8 +33,7 @@ function GoogleButtonInner({ setError }: GoogleLoginButtonProps) {
       }
 
       // Hard redirect ensures Next.js server components read the new HttpOnly cookies
-      const destination = redirectUrl && redirectUrl.startsWith("/") ? redirectUrl : "/profile";
-      window.location.href = destination;
+      window.location.href = redirectUrl && redirectUrl.startsWith("/") ? redirectUrl : "/profile";
     },
     onError: (err: any) => {
       setError(err.message || "Google authentication failed.");

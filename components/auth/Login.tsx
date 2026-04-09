@@ -71,13 +71,10 @@ export const Login = () => {
       // 1. Send credentials. Backend validates and sets HttpOnly cookies.
       await login(formData);
 
-      // 2. Determine where to send them
-      const destination = redirectUrl && redirectUrl.startsWith("/") ? redirectUrl : "/profile";
-
-      // 3. HARD REDIRECT
+      // 2. Determine where to send them & HARD REDIRECT
       // This wipes the client state and forces Next.js to run layout.tsx
       // on the server, which reads the new cookies and fetches the profile!
-      window.location.href = destination;
+      window.location.href = redirectUrl && redirectUrl.startsWith("/") ? redirectUrl : "/profile";
 
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred.");
