@@ -6,6 +6,9 @@ import Image from "next/image";
 import "@/components/write/article-nodes.scss";
 import { Metadata } from "next";
 
+// 1. Import your new decoupled SaveButton
+import SaveButton from "@/components/articles/SaveButton";
+
 interface ArticlePageProps {
   params: Promise<{
     slug: string;
@@ -109,6 +112,10 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
               </div>
             </div>
           </div>
+
+          {/* 2. Drop the SaveButton into the UI! */}
+          <SaveButton slug={article.slug} />
+
         </div>
       </footer>
     </article>

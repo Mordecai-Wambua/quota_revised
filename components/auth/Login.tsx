@@ -22,6 +22,7 @@ interface FormField {
   type: string;
   placeholder: string;
   autoFocus?: boolean;
+  required?: boolean;
 }
 
 export const Login = () => {
@@ -50,6 +51,7 @@ export const Login = () => {
       return () => clearTimeout(timer);
     }
   }, [error]);
+
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { id, value } = e.target;
     setFormData((prev) => ({ ...prev, [id]: value }));
@@ -57,6 +59,11 @@ export const Login = () => {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+
+    if (!formData.email.trim() || !formData.password.trim()) {
+      setError("Please enter both email and password.");
+      return; // Abort execution early, no API call is made
+    }
     setLoading(true);
     setError(null);
 
@@ -64,13 +71,10 @@ export const Login = () => {
       // 1. Send credentials. Backend validates and sets HttpOnly cookies.
       await login(formData);
 
-      // 2. Determine where to send them
-      const destination = redirectUrl && redirectUrl.startsWith("/") ? redirectUrl : "/profile";
-
-      // 3. HARD REDIRECT
+      // 2. Determine where to send them & HARD REDIRECT
       // This wipes the client state and forces Next.js to run layout.tsx
       // on the server, which reads the new cookies and fetches the profile!
-      window.location.href = destination;
+      window.location.href = redirectUrl && redirectUrl.startsWith("/") ? redirectUrl : "/profile";
 
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred.");
@@ -84,12 +88,14 @@ export const Login = () => {
       type: "email",
       placeholder: "Enter your email",
       autoFocus: true,
+      required: true,
     },
     {
       id: "password",
       label: "Password",
       type: "password",
       placeholder: "Enter your password",
+      required: true,
     },
   ];
 
@@ -122,7 +128,7 @@ export const Login = () => {
             )}
 
             <form onSubmit={handleSubmit} className="grid gap-4">
-              {formFields.map(({ id, label, type, placeholder, autoFocus }) => (
+              {formFields.map(({ id, label, type, placeholder, autoFocus, required }) => (
                 <div key={id} className="grid gap-2">
                   <Label htmlFor={id}>{label}</Label>
                   <Input
@@ -130,6 +136,7 @@ export const Login = () => {
                     type={type}
                     placeholder={placeholder}
                     autoFocus={autoFocus}
+                    required={required}
                     value={formData[id]}
                     onChange={handleChange}
                     disabled={loading}
@@ -153,7 +160,8 @@ export const Login = () => {
               </div>
             </div>
 
-            <GoogleLoginButton />
+            {/* Pass setError so the button can utilize the main form's error banner */}
+            <GoogleLoginButton setError={setError} />
           </div>
         </CardContent>
         <CardFooter>

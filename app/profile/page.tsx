@@ -1,23 +1,22 @@
-// app/profile/page.tsx
 "use client";
 
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import EditProfileButton from "@/components/profile/EditProfileButton";
 import ProfileClient from "@/app/profile/ProfileClient";
-import { useUser } from "@/context/UserContext";
+import { useAuth } from "@/hooks/useAuth"; // Updated import
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import Image from "next/image";
 
 export default function ProfilePage() {
-  const { user } = useUser();
+  const { user } = useAuth(); // Using React Query / Zustand
 
   return (
     <ProtectedRoute>
       <div className="container max-w-screen-md mx-auto py-8 md:py-12 px-4 space-y-8 md:space-y-12 animate-in fade-in duration-500">
         <div className="flex flex-col md:flex-row gap-6 items-center md:items-start justify-between border-b border-border pb-8 text-center md:text-left">
           <div className="flex flex-col md:flex-row items-center gap-4">
-            <div className="h-16 w-16 rounded-full bg-accent flex items-center justify-center text-2xl font-bold text-accent-foreground overflow-hidden shadow-sm">
+            <div className="h-16 w-16 rounded-full bg-accent flex items-center justify-center text-2xl font-bold text-accent-foreground overflow-hidden shadow-sm relative">
               {user?.image ? (
                 <Image
                   src={user.image}
@@ -27,7 +26,7 @@ export default function ProfilePage() {
                 />
               ) : (
                 <div className="h-full w-full bg-muted flex items-center justify-center">
-                  <span className="text-xl uppercase font-serif">{user?.email.charAt(0)}</span>
+                  <span className="text-xl uppercase font-serif">{user?.email?.charAt(0)}</span>
                 </div>
               )}
             </div>
@@ -51,6 +50,7 @@ export default function ProfilePage() {
           </Button>
         </div>
 
+        {/* Pass user down safely */}
         {user && <ProfileClient initialUser={user} />}
       </div>
     </ProtectedRoute>

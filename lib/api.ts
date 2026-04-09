@@ -6,7 +6,11 @@ import {
   RegisterResponse,
   ArticlePayload,
   GooglePayload,
-  User, ArticleDetail, ArticleList, Session, PaginatedResponse
+  User,
+  ArticleDetail,
+  ArticleList,
+  Session,
+  PaginatedResponse
 } from "@/components/constants";
 
 if (!process.env.NEXT_PUBLIC_API_URL) {
@@ -14,10 +18,30 @@ if (!process.env.NEXT_PUBLIC_API_URL) {
 }
 export const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
-// 1. Create the Global Axios Instance
+// 1. Create the Custom Error Class for clean TypeScript handling
+export class CustomApiError extends Error {
+  status?: number;
+  response?: any;
+  fieldErrors?: any;
+
+  constructor(message: string, status?: number, response?: any) {
+    super(message);
+    this.name = "CustomApiError";
+    this.status = status;
+    this.response = response;
+
+    // Auto-extract field errors if Django/FastAPI sends them in a specific format
+    if (response?.data && typeof response.data === "object") {
+      // Adjust this based on your specific backend validation error structure
+      this.fieldErrors = response.data.errors || response.data.field_errors;
+    }
+  }
+}
+
+// 2. Create the Global Axios Instance
 export const api = axios.create({
   baseURL: API_URL,
-  withCredentials: true, // CRUCIAL: Automatically attaches HttpOnly cookies
+  withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
@@ -36,18 +60,14 @@ const onRefreshed = () => {
   refreshSubscribers = [];
 };
 
-// 2. Setup the Response Interceptor
+// 3. Setup the Response Interceptor
 api.interceptors.response.use(
   (response) => {
-    // 2xx status codes trigger this. Axios already parsed the JSON.
     return response.data;
   },
   async (error: AxiosError) => {
-    // Non-2xx status codes trigger this.
     const originalRequest = error.config as any;
 
-    // Intercept 401s, but skip if we already retried, if it's the refresh endpoint itself,
-    // or if the request explicitly disabled auto-refresh (like account deletion)
     if (
       error.response?.status === 401 &&
       !originalRequest._retry &&
@@ -55,11 +75,8 @@ api.interceptors.response.use(
       !originalRequest.disableAutoRefresh
     ) {
       if (isRefreshing) {
-        // Queue this request
         return new Promise((resolve) => {
-          subscribeTokenRefresh(() => {
-            resolve(api(originalRequest));
-          });
+          subscribeTokenRefresh(() => resolve(api(originalRequest)));
         });
       }
 
@@ -67,24 +84,17 @@ api.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        // Automatically sends the HttpOnly refresh cookie
         await api.post("/auth/refresh/");
-
         isRefreshing = false;
         onRefreshed();
-
-        // Retry the original request
         return api(originalRequest);
       } catch (refreshError) {
-        // Refresh failed (token expired or invalid). Hard logout.
         isRefreshing = false;
         refreshSubscribers = [];
 
         if (typeof window !== "undefined") {
           localStorage.removeItem("user");
           sessionStorage.removeItem("user");
-          // Optional: Force reload to clear state or redirect
-          // window.location.href = "/login";
         }
         return Promise.reject(refreshError);
       }
@@ -99,15 +109,14 @@ api.interceptors.response.use(
       errorMessage = error.message;
     }
 
-    // console.error(`API Error (${error.response?.status}):`, errorMessage);
-    // return Promise.reject(new Error(errorMessage));
+    // ONLY log to console in local development
+    if (process.env.NODE_ENV === "development") {
+      // Using warn instead of error keeps the console slightly cleaner while still visible
+      console.warn(`[API] ${originalRequest?.method?.toUpperCase()} ${originalRequest?.url} failed:`, errorMessage);
+    }
 
-    // api.ts - inside the interceptor error handler
-    const customError: any = new Error(errorMessage);
-    customError.status = error.response?.status; // Preserve the status code
-    customError.response = error.response;       // Preserve the response object
-
-    console.error(`API Error (${error.response?.status}):`, errorMessage);
+    // Use our new clean class
+    const customError = new CustomApiError(errorMessage, error.response?.status, error.response);
     return Promise.reject(customError);
   }
 );
@@ -176,7 +185,9 @@ export async function register(payload: RegisterFormData): Promise<RegisterRespo
 }
 
 export async function logout(): Promise<{ message: string }> {
-  await api.post("/auth/logout/").catch(console.error);
+  // Silently catch the error. If the server throws a 401 on logout,
+  // we don't care, we just want to clear the local client state.
+  await api.post("/auth/logout/").catch(() => {});
 
   if (typeof window !== "undefined") {
     localStorage.removeItem("user");
@@ -204,7 +215,6 @@ export async function changePassword(current: string, newPass: string): Promise<
 
 export async function deleteAccount(password?: string): Promise<any> {
   const body = password ? { password } : {};
-  // For Axios DELETE, the body goes inside a `data` config object
   return api.delete("/auth/me/", {
     data: body,
     disableAutoRefresh: true,
@@ -219,20 +229,12 @@ export async function getArticles(categoryOrUrl?: string, isNextPageUrl = false)
   const apiPrefix = "/api";
 
   if (isNextPageUrl && categoryOrUrl) {
-    // 1. Check if the URL starts with /api
     if (categoryOrUrl.startsWith(apiPrefix)) {
-      // Strip the /api prefix so Axios doesn't double it
       endpoint = categoryOrUrl.substring(apiPrefix.length);
     } else {
       endpoint = categoryOrUrl;
     }
-    // Also strip the origin if it's a full URL
-    // try {
-    //   const urlObj = new URL(endpoint, "http://dummy.com");
-    //   endpoint = urlObj.pathname + urlObj.search;
-    // } catch (e) { }
   } else {
-    // Standard initial fetch logic
     const params = new URLSearchParams();
     if (categoryOrUrl && categoryOrUrl !== "All") {
       params.append("category", categoryOrUrl);
@@ -243,7 +245,6 @@ export async function getArticles(categoryOrUrl?: string, isNextPageUrl = false)
   }
 
   const data = await api.get<any, any>(endpoint);
-
   const results = Array.isArray(data) ? data : (data.items || data.results || []);
 
   return {
@@ -253,7 +254,6 @@ export async function getArticles(categoryOrUrl?: string, isNextPageUrl = false)
     results: results.map(mapToUIArticle)
   };
 }
-
 
 export async function getArticle(slug: string): Promise<ArticleDetail> {
   const data = await api.get<any, any>(`/articles/${slug}/`);
@@ -291,7 +291,6 @@ export async function ownArticles(): Promise<ArticleList[]> {
   const data = await api.get<any, any[]>("/me/articles/");
   return data.map(mapToUIArticle);
 }
-
 
 // --- USER SPECIFIC ---
 

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "react-hot-toast";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { deleteArticle, unsaveArticle } from "@/lib/api";
-import { ArticleList, User } from "@/components/constants";
+import { ArticleList } from "@/components/constants";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 import SaveButton from "@/components/articles/SaveButton";
@@ -17,50 +18,48 @@ import {
 
 interface PostCardProps {
   post: ArticleList;
-  variant?: "feed" | "dashboard"; // To control layout
-  currentUser?: User | null;      // Needed for the feed variant to show the Save button
-  onDeleted?: (slug: string) => void;
-  onUnsaved?: (slug: string) => void;
+  variant?: "feed" | "dashboard";
+  dashboardMode?: "author" | "saved";
 }
 
 export default function PostCard({
                                    post,
                                    variant = "dashboard",
-                                   currentUser,
-                                   onDeleted,
-                                   onUnsaved
+                                   dashboardMode = "author",
                                  }: PostCardProps) {
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [isUnsaving, setIsUnsaving] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const queryClient = useQueryClient();
 
-  const handleDelete = async () => {
-    setIsDeleting(true);
-    try {
-      await deleteArticle(post.slug);
+  // React Query Mutation for Deleting
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteArticle(post.slug),
+    onSuccess: () => {
       toast.success("Post deleted successfully!");
-      if (onDeleted) onDeleted(post.slug);
-    } catch (err: any) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete post");
-    } finally {
-      setIsDeleting(false);
       setShowDeleteDialog(false);
-    }
-  };
+      // This tells React Query to refetch any lists containing articles
+      queryClient.invalidateQueries({ queryKey: ["ownArticles"] });
+      queryClient.invalidateQueries({ queryKey: ["articles"] });
+    },
+    onError: (err: any) => {
+      toast.error(err.message || "Failed to delete post");
+    },
+  });
 
-  const handleUnsave = async () => {
-    setIsUnsaving(true);
-    try {
-      await unsaveArticle(post.slug);
+  // React Query Mutation for Unsaving (Dashboard view)
+  const unsaveMutation = useMutation({
+    mutationFn: () => unsaveArticle(post.slug),
+    onSuccess: () => {
       toast.success("Removed from saved articles");
-      if (onUnsaved) onUnsaved(post.slug);
-    } catch (err: any) {
-      toast.error(err instanceof Error ? err.message : "Failed to unsave post");
-      setIsUnsaving(false);
-    }
-  };
+      // Invalidate both saved full list and the string array used by the button
+      queryClient.invalidateQueries({ queryKey: ["savedArticles"] });
+      queryClient.invalidateQueries({ queryKey: ["articles"] });
+    },
+    onError: (err: any) => {
+      toast.error(err.message || "Failed to unsave post");
+    },
+  });
 
-  // --- FEED VARIANT (Articles Page) ---
+  // --- FEED VARIANT (Articles Page & Homepage) ---
   if (variant === "feed") {
     return (
       <article className="group relative py-8 first:pt-0 border-b border-border/40 transition-all">
@@ -94,12 +93,7 @@ export default function PostCard({
               </time>
             )}
 
-            {currentUser && (
-              <SaveButton
-                slug={post.slug}
-                initiallySaved={post.isSaved} // Hook up the new property!
-              />
-            )}
+            <SaveButton slug={post.slug} />
           </div>
         </div>
       </article>
@@ -131,40 +125,43 @@ export default function PostCard({
         </div>
 
         {/* Action Buttons */}
-        {(onDeleted || onUnsaved) && (
-          <div className="flex items-center gap-2 mt-3 sm:mt-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-            {onDeleted && (
-              <>
-                <Button variant="outline" size="sm" asChild className="flex-1 sm:flex-none max-w-[200px]">
-                  <Link href={`/write/${post.slug}`}>Edit</Link>
-                </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  className="flex-1 sm:flex-none max-w-[200px]"
-                  onClick={() => setShowDeleteDialog(true)}
-                  disabled={isDeleting}
-                >
-                  Delete
-                </Button>
-              </>
-            )}
+        <div className="flex items-center gap-2 mt-3 sm:mt-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
 
-            {onUnsaved && (
+          {/* Render ONLY for Author's Own Articles */}
+          {dashboardMode === "author" && (
+            <>
+              <Button variant="outline" size="sm" asChild className="flex-1 sm:flex-none max-w-[200px]">
+                <Link href={`/write/${post.slug}`}>Edit</Link>
+              </Button>
               <Button
-                variant="outline"
+                variant="destructive"
                 size="sm"
                 className="flex-1 sm:flex-none max-w-[200px]"
-                onClick={handleUnsave}
-                disabled={isUnsaving}
+                onClick={() => setShowDeleteDialog(true)}
+                disabled={deleteMutation.isPending}
               >
-                {isUnsaving ? "Removing..." : "Remove"}
+                {deleteMutation.isPending ? "Deleting..." : "Delete"}
               </Button>
-            )}
-          </div>
-        )}
+            </>
+          )}
+
+          {/* Render ONLY for Saved Articles */}
+          {dashboardMode === "saved" && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1 sm:flex-none max-w-[200px]"
+              onClick={() => unsaveMutation.mutate()}
+              disabled={unsaveMutation.isPending}
+            >
+              {unsaveMutation.isPending ? "Removing..." : "Remove"}
+            </Button>
+          )}
+
+        </div>
       </div>
 
+      {/* Delete Dialog */}
       <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
         <DialogContent>
           <DialogHeader>
@@ -177,16 +174,16 @@ export default function PostCard({
             <Button
               variant="outline"
               onClick={() => setShowDeleteDialog(false)}
-              disabled={isDeleting}
+              disabled={deleteMutation.isPending}
             >
               Cancel
             </Button>
             <Button
               variant="destructive"
-              onClick={handleDelete}
-              disabled={isDeleting}
+              onClick={() => deleteMutation.mutate()}
+              disabled={deleteMutation.isPending}
             >
-              {isDeleting ? "Deleting..." : "Delete"}
+              {deleteMutation.isPending ? "Deleting..." : "Delete"}
             </Button>
           </DialogFooter>
         </DialogContent>
