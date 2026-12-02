@@ -1,46 +1,99 @@
-# Quota Blog Platform
+# Quota — Publishing Platform (Frontend)
 
-A modern, high-performance blog application built with **Next.js 15 (App Router)** and **React 19**. Quota features a sophisticated rich-text editor (Tiptap), robust cookie-based authentication, and a clean, responsive UI powered by **Tailwind CSS 4**.
+A modern, full-stack publishing web application built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, and **Tiptap v3** — featuring custom structured editor nodes, HttpOnly cookie authentication, Google OAuth, and server-side **Google Cloud Storage** image uploads.
 
-## ✨ Features
+> **Companion Backend:** [`quota_fastapi`](https://github.com/Mordecai-Wambua/quota_fastapi) (Async FastAPI, SQLAlchemy 2.0, PostgreSQL)
 
-- **Rich Text Editor**: Powered by Tiptap with custom nodes for titles, descriptions, and media.
-- **Hybrid Authentication**: Secure HttpOnly cookie-based auth with automatic token refreshing on both client and server.
-- **Google OAuth**: Integrated login flow with Google.
-- **Image Hosting**: Server-side image uploads directly to **Google Cloud Storage (GCS)**.
-- **Dynamic Routing**: SEO-friendly article pages with automatic slug generation.
-- **Dark Mode**: Fully themed UI with `next-themes` and Tailwind 4.
-- **Responsive Design**: Optimized for all devices using Framer Motion for smooth transitions.
+---
 
-## 🛠️ Tech Stack
+## System Architecture
 
-- **Framework**: [Next.js 15](https://nextjs.org/) (App Router)
-- **UI Library**: [React 19](https://react.dev/)
-- **Styling**: [Tailwind CSS 4](https://tailwindcss.com/)
-- **Animations**: [Framer Motion](https://www.framer.com/motion/)
-- **Editor**: [Tiptap](https://tiptap.dev/)
-- **HTTP Client**: [Axios](https://axios-http.com/)
-- **Storage**: [Google Cloud Storage](https://cloud.google.com/storage)
+```mermaid
+flowchart LR
+    Browser["Browser (React 19 + Tiptap v3)"] --> Next["Next.js 16 App Router"]
+    Next --> MW["Route Guard / Auth Flow\n(/profile, /write)"]
+    Next --> UploadAPI["Server Route\nPOST /api/upload"]
+    UploadAPI --> GCS[("Google Cloud Storage\nPublic CDN URLs")]
+    Browser --> TQ["TanStack Query v5 + Zustand\n(Server Cache + UI State)"]
+    TQ -->|Axios + HttpOnly Cookies| FastAPI["Quota FastAPI Backend"]
+    Browser --> GOAuth["Google OAuth 2.0"]
+    GOAuth --> FastAPI
+```
 
-## 🚀 Getting Started
+---
 
-### 1. Prerequisites
-- Node.js 20.x or later
-- npm or pnpm
+## Architecture & Tech Design Decisions
 
-### 2. Installation
+1. **Split State Strategy: TanStack Query v5 + Zustand**
+   - Server-owned data (articles, feeds, saved reading list, profile, active sessions) is managed by **TanStack Query v5** for caching, background revalidation, and optimistic mutations.
+   - Lightweight client-only UI state lives in **Zustand**, avoiding React Context re-render cascades and Redux boilerplate.
+
+2. **Custom Structured Tiptap v3 Editor Extensions**
+   - Rather than treating an article as a single unstructured HTML blob, the editor defines dedicated custom ProseMirror/Tiptap nodes (`title-node`, `description-node`, `image-upload-node`, `horizontal-rule-node`) under `components/tiptap-node/`, enforcing consistent document structure and clean SEO metadata extraction.
+
+3. **Server-Side GCS Uploads via Next.js Route Handler (`app/api/upload/route.ts`)**
+   - Image uploads from the editor and featured-image uploader post `FormData` to a server-only Next.js API route that authenticates with GCP service account credentials (`GCP_CLIENT_EMAIL`, `GCP_PRIVATE_KEY`) and writes directly to **Google Cloud Storage** with long-lived `Cache-Control: public, max-age=31536000` headers.
+   - Keeps cloud storage credentials strictly off the client bundle while serving optimized images via `next/image` (`storage.googleapis.com` remote pattern).
+
+4. **SEO-First App Router Structure**
+   - Implements dynamic slug routes (`app/articles/[slug]/page.tsx`), `app/sitemap.ts`, `app/robots.ts`, dedicated error/not-found boundaries (`app/error.tsx`, `app/not-found.tsx`), and skeleton loaders (`components/skeletons/`) for fast perceived performance.
+
+---
+
+## Tech Stack
+
+- **Framework:** Next.js 16 (App Router), React 19, TypeScript 5
+- **Editor:** Tiptap v3 (custom node extensions + toolbar primitives)
+- **State & Data:** TanStack React Query v5, Zustand v5, Axios
+- **UI & Styling:** Tailwind CSS v4, Radix UI primitives, Framer Motion, `next-themes`, Lucide Icons
+- **Auth & Storage:** `@react-oauth/google`, HttpOnly cookies, `@google-cloud/storage`
+
+---
+
+## Project Structure
+
+```text
+quota_revised/
+├── app/
+│   ├── api/upload/route.ts   # Server-side Google Cloud Storage image upload route
+│   ├── articles/             # Article feed & dynamic [slug] reader pages
+│   ├── write/                # Tiptap article composer & [slug] editor
+│   ├── profile/              # Profile, security sessions, connected accounts, settings
+│   ├── login/ & register/    # Auth flows + Google OAuth
+│   ├── sitemap.ts & robots.ts
+│   └── middleware.ts
+├── components/
+│   ├── tiptap-node/          # Custom Title, Description, Image Upload & HR nodes
+│   ├── tiptap-extension/     # Custom Tiptap extensions
+│   ├── articles/             # ArticleViewer, ArticlePage, SaveButton
+│   ├── auth/                 # Login, Register, GoogleLoginButton, ProtectedRoute
+│   ├── profile/              # SecuritySettings, ConnectedAccounts, DeleteAccount
+│   └── providers/            # TanStack Query provider
+├── hooks/ · lib/ · store/ · utils/
+├── next.config.ts
+└── package.json
+```
+
+---
+
+## Local Setup
+
+### Prerequisites
+- Node.js 20+
+- Running instance of [`quota_fastapi`](https://github.com/Mordecai-Wambua/quota_fastapi)
+
+### 1. Clone & Install
 ```bash
-git clone https://github.com/your-username/quota-blog.git
-cd quota-blog
+git clone https://github.com/Mordecai-Wambua/quota_revised.git
+cd quota_revised
 npm install
 ```
 
-### 3. Environment Setup
-Create a `.env.local` file in the root directory and add the following:
-
-```dotenv
-# API Configuration
-NEXT_PUBLIC_API_URL=your-backend-api-url/api
+### 2. Configure `.env.local`
+```env
+# Backend API
+NEXT_PUBLIC_API_URL=http://localhost:8000/api
+NEXT_PUBLIC_APP_URL=http://localhost:3000
 
 # Google OAuth
 NEXT_PUBLIC_GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
@@ -50,44 +103,11 @@ NEXT_PUBLIC_REDIRECT_GOOGLE=http://localhost:3000/google
 GCP_PROJECT_ID=your-project-id
 GCS_BUCKET_NAME=your-bucket-name
 GCP_CLIENT_EMAIL=your-service-account-email
-GCP_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
-
-# SEO & Deployment
-NEXT_PUBLIC_APP_URL=http://localhost:3000
+GCP_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
 ```
 
-### 4. Development
+### 3. Run Development Server
 ```bash
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) to see the application.
-
-## 📁 Project Structure
-
-- `app/`: Next.js App Router (pages, layouts, and API routes).
-- `components/`:
-  - `ui/`: Reusable Radix-based components.
-  - `articles/`: Article listing and detail components.
-  - `write/`: Tiptap editor and publishing logic.
-  - `auth/`: Login, register, and protected route wrappers.
-- `context/`: `UserContext` for global auth state.
-- `lib/`: API clients (Axios/Fetch), Tiptap utilities, and shared helpers.
-- `hooks/`: Custom hooks for scroll handling, auth, and editor state.
-- `public/`: Static assets and fonts.
-
-## 🛡️ Security & Auth
-The platform uses a double-layered security approach:
-1. **Edge Middleware**: Prevents unauthenticated access to `/write` and `/profile` routes before the page even renders.
-2. **Client-side Guard**: `ProtectedRoute` component handles fine-grained UI states and loading animations.
-3. **Automatic Refresh**: Interceptors in `lib/api.ts` and `lib/serverApi.ts` handle `401 Unauthorized` responses by attempting a silent token refresh using the `refresh_token` cookie.
-
-## 🤝 Contributing
-1. Fork the project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## 📄 License
-This project is licensed under the MIT License - see the LICENSE file for details.
-
+Open `http://localhost:3000` in your browser.
